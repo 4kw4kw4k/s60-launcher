@@ -1,0 +1,1018 @@
+package fr.brice.s60launcher.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import fr.brice.s60launcher.R
+import fr.brice.s60launcher.prefs.Prefs
+import java.io.File
+
+/** Palette et fabriques de vues dans l'esprit Symbian S60 : angles droits, bleu profond, texte compact. */
+object SymbianUi {
+
+    enum class Style { AERO, WIN95, FLAT, MAC }
+
+    var style: Style = Style.AERO
+        private set
+    // Palette dérivée de la couleur du fond d'écran par refreshTheme() :
+    // fond vert -> barres, panneaux et surbrillances verts, etc.
+    var BLUE_DARK = 0xFF071C33.toInt(); private set
+    var BLUE = 0xFF0E3A66.toInt(); private set
+    var BLUE_MID = 0xFF1B5FA8.toInt(); private set
+    var BLUE_LIGHT = 0xFF7FB6E8.toInt(); private set
+    var HIGHLIGHT = 0xFF2E7CC4.toInt(); private set
+    var HIGHLIGHT_BORDER = 0xFFBFE0FF.toInt(); private set
+    var TEXT = Color.WHITE; private set
+    var TEXT_DIM = 0xFFC7DCEF.toInt(); private set
+    var PANEL = 0xB30A2A4D.toInt(); private set
+
+    private var themeBase: Int? = null
+    private var pixelFont: Typeface? = null
+
+    /** Vraie police pixel 5x7 embarquée (assets/pixel.ttf). */
+    fun pixelTypeface(context: Context): Typeface {
+        pixelFont?.let { return it }
+        val tf = try {
+            Typeface.createFromAsset(context.assets, "pixel.ttf")
+        } catch (_: Exception) {
+            Typeface.MONOSPACE
+        }
+        pixelFont = tf
+        return tf
+    }
+    private var retroCache: Bitmap? = null
+    private var wallpaperCache: Bitmap? = null
+    private var wallpaperCacheKey: String? = null
+    private var imageColorCacheKey: String? = null
+    private var imageColorCache: Int = 0xFF0E3A66.toInt()
+
+    /**
+     * Recalcule la palette depuis le fond choisi. Retourne true si la
+     * couleur de base a changé (l'écran doit alors se reconstruire).
+     */
+    fun refreshTheme(context: Context, prefs: Prefs): Boolean {
+        val baseColor = when (prefs.wallpaperMode) {
+            "solid" -> prefs.wallpaperColor
+            "image" -> dominantImageColor(context)
+            else -> 0xFF0E3A66.toInt()
+        }
+        val newStyle = when (prefs.themeStyle) {
+            1 -> Style.WIN95
+            2 -> Style.FLAT
+            3 -> Style.MAC
+            else -> Style.AERO
+        }
+        if (baseColor == themeBase && newStyle == style) return false
+        themeBase = baseColor
+        style = newStyle
+        val hsv = FloatArray(3)
+        Color.colorToHSV(baseColor, hsv)
+        val hue = hsv[0]
+        // Fond quasi neutre (noir, gris) : palette grise assortie.
+        val sat = if (hsv[1] < 0.12f) 0.08f else hsv[1].coerceIn(0.35f, 0.85f)
+        fun shade(saturation: Float, value: Float): Int =
+            Color.HSVToColor(floatArrayOf(hue, saturation, value))
+        when (style) {
+            Style.WIN95 -> {
+                // Palette Rétro Bureau authentique, indépendante du fond.
+                BLUE_DARK = 0xFF000080.toInt()
+                BLUE = 0xFF1084D0.toInt()
+                BLUE_MID = 0xFF000080.toInt()
+                BLUE_LIGHT = 0xFFC0C0C0.toInt()
+                HIGHLIGHT = 0xFF000080.toInt()
+                HIGHLIGHT_BORDER = Color.WHITE
+                TEXT = Color.BLACK
+                TEXT_DIM = 0xFF404040.toInt()
+                PANEL = 0xFFC0C0C0.toInt()
+            }
+            Style.MAC -> {
+                // Aqua : aqua, panneaux blancs, texte noir.
+                BLUE_DARK = 0xFF1C4E80.toInt()
+                BLUE = 0xFF3A7BD5.toInt()
+                BLUE_MID = 0xFF5B9BD5.toInt()
+                BLUE_LIGHT = 0xFFD6E4F0.toInt()
+                HIGHLIGHT = 0xFF2E6FD8.toInt()
+                HIGHLIGHT_BORDER = Color.WHITE
+                TEXT = Color.BLACK
+                TEXT_DIM = 0xFF555555.toInt()
+                PANEL = 0xF2FFFFFF.toInt()
+            }
+            Style.FLAT -> {
+                BLUE_DARK = shade(sat * 0.85f, 0.20f)
+                BLUE = shade(sat, 0.38f)
+                BLUE_MID = shade(sat, 0.58f)
+                BLUE_LIGHT = shade(sat * 0.45f, 0.92f)
+                HIGHLIGHT = shade(sat, 0.62f)
+                HIGHLIGHT_BORDER = shade(sat * 0.3f, 0.95f)
+                TEXT = Color.WHITE
+                TEXT_DIM = shade(sat * 0.25f, 0.90f)
+                PANEL = (0xE6 shl 24) or (shade(sat, 0.28f) and 0xFFFFFF)
+            }
+            Style.AERO -> {
+                BLUE_DARK = shade(sat * 0.9f, 0.26f)
+                BLUE = shade(sat, 0.46f)
+                BLUE_MID = shade(sat, 0.64f)
+                BLUE_LIGHT = shade(sat * 0.5f, 0.93f)
+                HIGHLIGHT = shade(sat, 0.68f)
+                HIGHLIGHT_BORDER = shade(sat * 0.3f, 0.96f)
+                TEXT = Color.WHITE
+                TEXT_DIM = shade(sat * 0.3f, 0.93f)
+                PANEL = (0x8C shl 24) or (shade(sat, 0.38f) and 0xFFFFFF)
+            }
+        }
+        // Ne jamais recycler ces bitmaps : des écrans en arrière-plan
+        // (accueil sous les réglages) les affichent encore et Android
+        // crashe au dessin d'un bitmap recyclé. On lâche les références,
+        // le GC libérera la mémoire native.
+        retroCache = null
+        wallpaperCache = null; wallpaperCacheKey = null
+        return true
+    }
+
+    /** Couleur dominante approximative de l'image de fond (moyenne pondérée). */
+    private fun dominantImageColor(context: Context): Int {
+        val file = wallpaperFile(context)
+        if (!file.exists()) return 0xFF0E3A66.toInt()
+        val key = "${file.lastModified()}/${file.length()}"
+        if (key == imageColorCacheKey) return imageColorCache
+        val bmp = decodeSampled(file, 64)
+        if (bmp == null) return 0xFF0E3A66.toInt()
+        var r = 0.0; var g = 0.0; var b = 0.0; var weight = 0.0
+        val stepX = (bmp.width / 32).coerceAtLeast(1)
+        val stepY = (bmp.height / 32).coerceAtLeast(1)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                val pixel = bmp.getPixel(x, y)
+                val hsv = FloatArray(3)
+                Color.colorToHSV(pixel, hsv)
+                // Les pixels colorés et ni trop sombres ni trop clairs
+                // représentent mieux la teinte perçue de l'image.
+                val w = 0.2 + hsv[1] * (1.0 - kotlin.math.abs(hsv[2] - 0.5f))
+                r += Color.red(pixel) * w
+                g += Color.green(pixel) * w
+                b += Color.blue(pixel) * w
+                weight += w
+                x += stepX
+            }
+            y += stepY
+        }
+        bmp.recycle()
+        val color = if (weight > 0) {
+            Color.rgb((r / weight).toInt(), (g / weight).toInt(), (b / weight).toInt())
+        } else {
+            0xFF0E3A66.toInt()
+        }
+        imageColorCacheKey = key
+        imageColorCache = color
+        return color
+    }
+
+    fun currentThemeBase(): Int? = themeBase
+
+    /** Fond des écrans secondaires, assorti au thème. */
+    fun screenBackground(): Int = when (style) {
+        Style.WIN95 -> 0xFFC0C0C0.toInt()
+        Style.MAC -> 0xFFE8EDF2.toInt()
+        else -> BLUE_DARK
+    }
+
+    fun overlayColor(): Int = when (style) {
+        Style.WIN95 -> 0xE6C0C0C0.toInt()
+        Style.MAC -> 0xE6E8EDF2.toInt()
+        Style.FLAT -> (0x73 shl 24) or (BLUE_DARK and 0xFFFFFF)
+        Style.AERO -> (0x4D shl 24) or (BLUE_DARK and 0xFFFFFF)
+    }
+
+    /** Applique la luminosité choisie dans le launcher, sans permission. */
+    fun applyBrightness(activity: android.app.Activity, prefs: Prefs) {
+        // Toujours écrire la valeur, y compris « Auto » : sinon un écran
+        // gardait l'ancienne luminosité forcée après un retour à Auto
+        // fait depuis un autre écran.
+        val attrs = activity.window.attributes
+        attrs.screenBrightness = if (prefs.brightness >= 0) {
+            prefs.brightness / 255f
+        } else {
+            android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        activity.window.attributes = attrs
+    }
+
+    /** Fenêtre d'options assortie au thème courant. */
+    fun alert(context: Context): android.app.AlertDialog.Builder =
+        android.app.AlertDialog.Builder(
+            context,
+            when (style) {
+                Style.WIN95 -> R.style.DialogRetro
+                Style.MAC -> R.style.DialogAqua
+                Style.FLAT -> R.style.DialogFlat
+                Style.AERO -> R.style.DialogAero
+            }
+        )
+
+    fun dp(context: Context, value: Int): Int =
+        (value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
+    /** Pastille rouge de notification, à poser en haut à droite d'une icône. */
+    fun badgeView(context: Context, count: Int): TextView {
+        return TextView(context).apply {
+            text = if (count > 99) "99+" else count.toString()
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(220, 30, 40))
+                setStroke(dp(context, 1), Color.WHITE)
+            }
+            val size = dp(context, 18)
+            layoutParams = android.widget.FrameLayout.LayoutParams(size, size).apply {
+                gravity = Gravity.TOP or Gravity.END
+            }
+            visibility = if (count > 0) View.VISIBLE else View.GONE
+        }
+    }
+
+    fun text(
+        context: Context,
+        value: String,
+        sizeSp: Float,
+        color: Int = TEXT,
+        bold: Boolean = false,
+        gravity: Int = Gravity.START
+    ): TextView = TextView(context).apply {
+        text = value
+        textSize = sizeSp
+        setTextColor(color)
+        this.gravity = gravity
+        typeface = if (style == Style.WIN95) {
+            pixelTypeface(context)
+        } else {
+            Typeface.create(
+                "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL
+            )
+        }
+        if (style == Style.WIN95) {
+            paint.isAntiAlias = false
+            textSize = sizeSp * 0.92f
+        }
+        includeFontPadding = true
+        // Certaines polices Keitai ont des métriques très hautes : interligne
+        // généreux et marge verticale pour ne jamais rogner les glyphes.
+        setLineSpacing(0f, 1.3f)
+        setPadding(0, dp(context, 3), 0, dp(context, 3))
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (alpha shl 24) or (color and 0xFFFFFF)
+
+    private fun mix(color: Int, other: Int, ratio: Float): Int {
+        fun channel(shift: Int): Int {
+            val a = (color shr shift) and 0xFF
+            val b = (other shr shift) and 0xFF
+            return (a + (b - a) * ratio).toInt().coerceIn(0, 255)
+        }
+        return Color.rgb(channel(16), channel(8), channel(0))
+    }
+
+    /** Biseau Rétro Bureau : clair en haut/gauche, sombre en bas/droite. */
+    private class BevelDrawable(
+        private val fill: Int,
+        private val sunken: Boolean = false
+    ) : Drawable() {
+        private val paint = Paint()
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            paint.style = Paint.Style.FILL
+            paint.color = fill
+            canvas.drawRect(b, paint)
+            val light = if (sunken) 0xFF404040.toInt() else Color.WHITE
+            val mid = if (sunken) 0xFF808080.toInt() else 0xFFDFDFDF.toInt()
+            val dark = if (sunken) Color.WHITE else 0xFF404040.toInt()
+            val shadow = if (sunken) 0xFFDFDFDF.toInt() else 0xFF808080.toInt()
+            paint.color = light
+            canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.top + 2f, paint)
+            canvas.drawRect(b.left.toFloat(), b.top.toFloat(), b.left + 2f, b.bottom.toFloat(), paint)
+            paint.color = mid
+            canvas.drawRect(b.left + 2f, b.top + 2f, b.right - 2f, b.top + 4f, paint)
+            canvas.drawRect(b.left + 2f, b.top + 2f, b.left + 4f, b.bottom - 2f, paint)
+            paint.color = shadow
+            canvas.drawRect(b.left + 2f, b.bottom - 4f, b.right - 2f, b.bottom - 2f, paint)
+            canvas.drawRect(b.right - 4f, b.top + 2f, b.right - 2f, b.bottom - 2f, paint)
+            paint.color = dark
+            canvas.drawRect(b.left.toFloat(), b.bottom - 2f, b.right.toFloat(), b.bottom.toFloat(), paint)
+            canvas.drawRect(b.right - 2f, b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), paint)
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.OPAQUE
+        override fun onBoundsChange(bounds: Rect) { invalidateSelf() }
+    }
+
+    private fun flatDrawable(fill: Int, radius: Float, stroke: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(fill)
+            if (stroke != null) setStroke(1, stroke)
+        }
+
+    fun barDrawable(): Drawable = when (style) {
+        Style.MAC -> GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFFF4F6F8.toInt(), 0xFFD8DEE4.toInt(), 0xFFB9C2CB.toInt())
+        ).apply {
+            cornerRadius = 0f
+            setStroke(1, 0xFF8A949E.toInt())
+        }
+        Style.WIN95 -> BevelDrawable(0xFFC0C0C0.toInt())
+        Style.FLAT -> flatDrawable(BLUE_DARK, 0f)
+        Style.AERO -> GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(mix(BLUE_MID, Color.WHITE, 0.28f), BLUE_MID, BLUE)
+        ).apply { cornerRadius = 0f }
+    }
+
+    fun panelDrawable(focused: Boolean): Drawable = when (style) {
+        Style.MAC -> GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (focused) {
+                intArrayOf(0xFFDCE9F7.toInt(), 0xFFB9D2EE.toInt())
+            } else {
+                intArrayOf(Color.WHITE, 0xFFE8EDF2.toInt())
+            }
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f
+            setStroke(1, 0xFF9AA6B2.toInt())
+        }
+        Style.WIN95 -> BevelDrawable(0xFFC0C0C0.toInt(), sunken = focused)
+        Style.FLAT -> flatDrawable(
+            if (focused) BLUE else PANEL, 14f,
+            if (focused) withAlpha(Color.WHITE, 0x66) else withAlpha(Color.WHITE, 0x26)
+        )
+        Style.AERO -> GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (focused) {
+                intArrayOf(
+                    withAlpha(mix(BLUE_MID, Color.WHITE, 0.35f), 0xE0),
+                    withAlpha(BLUE, 0xE0)
+                )
+            } else {
+                intArrayOf(
+                    withAlpha(mix(BLUE, Color.WHITE, 0.22f), 0x80),
+                    withAlpha(BLUE_DARK, 0xA6)
+                )
+            }
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 18f
+            setStroke(1, withAlpha(Color.WHITE, if (focused) 0xCC else 0x55))
+        }
+    }
+
+    fun itemDrawable(selected: Boolean): Drawable = when {
+        !selected -> flatDrawable(Color.TRANSPARENT, 12f)
+        style == Style.WIN95 -> flatDrawable(0xFF000080.toInt(), 0f)
+        style == Style.MAC -> GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFF6FB1F0.toInt(), 0xFF2E6FD8.toInt())
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 10f
+            setStroke(1, 0xFF1C4E80.toInt())
+        }
+        style == Style.FLAT -> flatDrawable(HIGHLIGHT, 12f)
+        else -> GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(mix(HIGHLIGHT, Color.WHITE, 0.32f), HIGHLIGHT)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f
+            setStroke(1, withAlpha(Color.WHITE, 0xD9))
+        }
+    }
+
+    /**
+     * Bouton d'activation : sélection au clavier toujours distincte de
+     * l'état ON/OFF, dans les trois thèmes.
+     */
+    fun toggleDrawable(selected: Boolean, on: Boolean): Drawable = when (style) {
+        Style.AERO, Style.MAC -> SliderDrawable(on, selected, style == Style.MAC)
+        Style.WIN95 -> when {
+            selected -> BevelDrawable(0xFF000080.toInt(), sunken = true)
+            on -> BevelDrawable(0xFFDFDFDF.toInt(), sunken = true)
+            else -> BevelDrawable(0xFFC0C0C0.toInt())
+        }
+        Style.FLAT -> when {
+            selected -> flatDrawable(Color.WHITE, 14f)
+            on -> flatDrawable(HIGHLIGHT, 14f)
+            else -> flatDrawable(withAlpha(BLUE_DARK, 0xCC), 14f, withAlpha(Color.WHITE, 0x33))
+        }
+    }
+
+    /** Fond de sélection + texte lisible dessus, dans tous les thèmes. */
+    fun highlightRow(view: android.view.View, selected: Boolean) {
+        view.background = itemDrawable(selected)
+        fun apply(v: android.view.View) {
+            if (v is TextView) {
+                v.setTextColor(if (selected) Color.WHITE else TEXT)
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) apply(v.getChildAt(i))
+            }
+        }
+        apply(view)
+    }
+
+    /** Interrupteur coulissant ON/OFF façon Aqua, pour Aero et Aqua. */
+    private class SliderDrawable(
+        private val on: Boolean,
+        private val selected: Boolean,
+        private val mac: Boolean
+    ) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val radius = b.height() / 2f
+            // Piste
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(
+                0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
+                when {
+                    on && mac -> intArrayOf(0xFF5AA5EC.toInt(), 0xFF1F5FC0.toInt())
+                    on -> intArrayOf(0xFFB6F09C.toInt(), 0xFF37C93F.toInt(), 0xFF0E7A28.toInt())
+                    mac -> intArrayOf(0xFF7E8FA0.toInt(), 0xFF54626F.toInt())
+                    else -> intArrayOf(0xFF9FB6C9.toInt(), 0xFF3E5A73.toInt())
+                },
+                null, Shader.TileMode.CLAMP
+            )
+            if (on && !mac) {
+                // Halo lumineux façon Frutiger Aero
+                paint.shader = null
+                paint.color = 0x5537C93F
+                canvas.drawRoundRect(
+                    b.left - 5f, b.top - 5f, b.right + 5f, b.bottom + 5f,
+                    radius + 5f, radius + 5f, paint
+                )
+                paint.shader = LinearGradient(
+                    0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
+                    intArrayOf(0xFFB6F09C.toInt(), 0xFF37C93F.toInt(), 0xFF0E7A28.toInt()),
+                    null, Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRoundRect(
+                b.left.toFloat(), b.top.toFloat(),
+                b.right.toFloat(), b.bottom.toFloat(), radius, radius, paint
+            )
+            paint.shader = null
+            // Reflet glossy sur la moitié haute
+            paint.color = if (mac) 0x33FFFFFF else 0x59FFFFFF
+            canvas.drawRoundRect(
+                b.left.toFloat(), b.top.toFloat(),
+                b.right.toFloat(), b.top + b.height() * 0.52f,
+                radius, radius, paint
+            )
+            // Bouton coulissant
+            val knobR = b.height() * 0.42f
+            val knobX = if (on) b.right - knobR - 6f else b.left + knobR + 6f
+            val knobY = b.centerY().toFloat()
+            paint.color = 0x40000000
+            canvas.drawCircle(knobX, knobY + 2f, knobR, paint)
+            paint.shader = LinearGradient(
+                0f, knobY - knobR, 0f, knobY + knobR,
+                intArrayOf(Color.WHITE, 0xFFD9DEE2.toInt()),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(knobX, knobY, knobR, paint)
+            paint.shader = null
+            if (!mac) {
+                // Point coloré au centre du bouton + libellé ON/OFF
+                paint.color = if (on) 0xFF0E7A28.toInt() else 0xFF3E5A73.toInt()
+                canvas.drawCircle(knobX, knobY, knobR * 0.38f, paint)
+                paint.color = Color.WHITE
+                paint.textSize = b.height() * 0.44f
+                paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                paint.textAlign = Paint.Align.CENTER
+                val labelX = if (on) b.left + b.width() * 0.30f else b.left + b.width() * 0.70f
+                val fm = paint.fontMetrics
+                canvas.drawText(
+                    if (on) "ON" else "OFF", labelX,
+                    knobY - (fm.ascent + fm.descent) / 2f, paint
+                )
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = if (selected) 5f else 2.5f
+            paint.color = if (selected) Color.WHITE else 0xAA10222E.toInt()
+            canvas.drawRoundRect(
+                b.left + 2f, b.top + 2f, b.right - 2f, b.bottom - 2f,
+                radius, radius, paint
+            )
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        override fun onBoundsChange(bounds: Rect) { invalidateSelf() }
+    }
+
+    fun wallpaperFile(context: Context): File = File(context.filesDir, "wallpaper.img")
+
+    /** Applique le fond choisi (rétro généré, couleur unie ou image de la galerie). */
+    fun applyWallpaper(context: Context, prefs: Prefs, imageView: ImageView) {
+        when (prefs.wallpaperMode) {
+            "solid" -> {
+                imageView.setImageDrawable(null)
+                imageView.setBackgroundColor(prefs.wallpaperColor)
+            }
+            "image" -> {
+                val file = wallpaperFile(context)
+                val key = if (file.exists())
+                    "${file.lastModified()}/${file.length()}" else null
+                val bmp = when {
+                    key == null -> null
+                    key == wallpaperCacheKey -> wallpaperCache
+                    // Pas de recycle() de l'ancien fond : un autre écran
+                    // peut encore l'afficher (crash au dessin sinon).
+                    else -> decodeSampled(file, 960).also {
+                        wallpaperCache = it
+                        wallpaperCacheKey = key
+                    }
+                }
+                if (bmp != null) {
+                    imageView.setBackgroundColor(BLUE_DARK)
+                    imageView.scaleType = when (prefs.wallpaperFit) {
+                        "fit" -> ImageView.ScaleType.FIT_CENTER
+                        "center" -> ImageView.ScaleType.CENTER
+                        else -> ImageView.ScaleType.CENTER_CROP
+                    }
+                    imageView.setImageBitmap(bmp)
+                } else {
+                    imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imageView.setImageBitmap(retroWallpaper(480, 800))
+                }
+            }
+            else -> {
+                imageView.setBackgroundColor(BLUE_DARK)
+                imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+                imageView.setImageBitmap(retroWallpaper(480, 800))
+            }
+        }
+    }
+
+    fun decodeSampled(file: File, maxDim: Int): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            // Réduction sans plafond bas : une image aux dimensions
+            // démesurées doit finir à ~2× maxDim, pas être décodée
+            // presque entière (bombe de décompression, OOM sur 1 Go).
+            while ((bounds.outWidth / sample > maxDim * 2 ||
+                    bounds.outHeight / sample > maxDim * 2) &&
+                sample < 1048576
+            ) {
+                sample *= 2
+            }
+            BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    // Fond d'écran : RGB_565 divise la RAM par deux,
+                    // différence invisible sous les panneaux du launcher.
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Fond rétro généré, décliné selon le thème choisi. */
+    fun retroWallpaper(width: Int, height: Int): Bitmap {
+        retroCache?.let { if (it.width == width && it.height == height) return it }
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        when (style) {
+            Style.WIN95 -> {
+                // Fond Rétro Bureau : ciel sarcelle en bandes, nuages et
+                // collines en gros pixels, soleil carré.
+                val px = (width / 48f).coerceAtLeast(4f)
+                val bands = intArrayOf(
+                    0xFF7FC4C4.toInt(), 0xFF4FA8A8.toInt(),
+                    0xFF008080.toInt(), 0xFF006666.toInt()
+                )
+                for (i in bands.indices) {
+                    paint.color = bands[i]
+                    canvas.drawRect(
+                        0f, height * i / bands.size.toFloat(),
+                        width.toFloat(), height * (i + 1) / bands.size.toFloat(), paint
+                    )
+                }
+                // Soleil pixel
+                paint.color = 0xFFFFE14D.toInt()
+                canvas.drawRect(width * 0.72f, height * 0.08f, width * 0.72f + px * 6, height * 0.08f + px * 6, paint)
+                paint.color = 0xFFFFF3A6.toInt()
+                canvas.drawRect(width * 0.72f + px, height * 0.08f + px, width * 0.72f + px * 5, height * 0.08f + px * 5, paint)
+                // Nuages en blocs
+                paint.color = Color.WHITE
+                fun cloud(cx: Float, cy: Float, scale: Float) {
+                    canvas.drawRect(cx, cy, cx + px * 8 * scale, cy + px * 2 * scale, paint)
+                    canvas.drawRect(cx + px * 2 * scale, cy - px * 1.5f * scale, cx + px * 6 * scale, cy, paint)
+                }
+                cloud(width * 0.08f, height * 0.14f, 1f)
+                cloud(width * 0.45f, height * 0.24f, 0.75f)
+                cloud(width * 0.15f, height * 0.34f, 0.6f)
+                // Collines vertes en escalier pixel
+                fun hill(baseY: Float, amp: Float, color: Int) {
+                    paint.color = color
+                    var x = 0f
+                    while (x < width) {
+                        val t = x / width
+                        val y = baseY - kotlin.math.sin(t * Math.PI).toFloat() * amp
+                        val snapped = (y / px).toInt() * px
+                        canvas.drawRect(x, snapped, x + px, height.toFloat(), paint)
+                        x += px
+                    }
+                }
+                hill(height * 0.86f, height * 0.16f, 0xFF2E9E4F.toInt())
+                hill(height * 1.02f, height * 0.14f, 0xFF57C93F.toInt())
+            }
+            Style.MAC -> {
+                // Fond Aqua : aqua rayé, halo, gouttelettes.
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(0xFFD8EBFA.toInt(), 0xFF8FC0E8.toInt(), 0xFF3E7CC2.toInt()),
+                    floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                paint.shader = null
+                paint.color = 0x12FFFFFF
+                var y = 0f
+                while (y < height) {
+                    canvas.drawRect(0f, y, width.toFloat(), y + 2f, paint)
+                    y += 6f
+                }
+                paint.color = 0x30FFFFFF
+                canvas.drawCircle(width * 0.5f, height * 0.14f, width * 0.66f, paint)
+                // Gouttelettes d'eau façon fond Aqua
+                val drops = listOf(
+                    Triple(0.2f, 0.3f, 0.035f), Triple(0.78f, 0.24f, 0.05f),
+                    Triple(0.62f, 0.52f, 0.03f), Triple(0.28f, 0.66f, 0.045f),
+                    Triple(0.85f, 0.74f, 0.032f), Triple(0.45f, 0.84f, 0.04f)
+                )
+                for ((fx, fy, fr) in drops) {
+                    val cx = width * fx
+                    val cy = height * fy
+                    val r = width * fr
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0x2EFFFFFF.toInt()
+                    canvas.drawCircle(cx, cy, r, paint)
+                    paint.color = 0x99FFFFFF.toInt()
+                    canvas.drawCircle(cx - r * 0.35f, cy - r * 0.4f, r * 0.22f, paint)
+                }
+                paint.style = Paint.Style.FILL
+            }
+            Style.FLAT -> {
+                // Dégradé vertical discret, une seule forme géométrique.
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(BLUE, BLUE_DARK), null, Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                paint.shader = null
+                paint.color = withAlpha(Color.WHITE, 0x14)
+                canvas.drawCircle(width * 0.85f, height * 0.18f, width * 0.55f, paint)
+            }
+            Style.AERO -> {
+                // Ciel lumineux, halo doux, trois bulles, colline basse.
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(
+                        mix(BLUE_LIGHT, Color.WHITE, 0.25f),
+                        BLUE_MID,
+                        BLUE
+                    ),
+                    floatArrayOf(0f, 0.6f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                paint.shader = null
+                paint.color = 0x1FFFFFFF
+                canvas.drawCircle(width * 0.85f, height * 0.1f, width * 0.5f, paint)
+                val bubbles = listOf(
+                    Triple(0.18f, 0.26f, 0.07f),
+                    Triple(0.74f, 0.42f, 0.05f),
+                    Triple(0.3f, 0.58f, 0.04f)
+                )
+                for ((fx, fy, fr) in bubbles) {
+                    val cx = width * fx
+                    val cy = height * fy
+                    val r = width * fr
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0x1AFFFFFF
+                    canvas.drawCircle(cx, cy, r, paint)
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 1.5f
+                    paint.color = 0x4DFFFFFF
+                    canvas.drawCircle(cx, cy, r, paint)
+                    paint.style = Paint.Style.FILL
+                    paint.color = 0x80FFFFFF.toInt()
+                    canvas.drawCircle(cx - r * 0.35f, cy - r * 0.4f, r * 0.16f, paint)
+                }
+                val hill = Path().apply {
+                    moveTo(0f, height * 0.84f)
+                    cubicTo(
+                        width * 0.32f, height * 0.76f,
+                        width * 0.64f, height * 0.9f,
+                        width.toFloat(), height * 0.8f
+                    )
+                    lineTo(width.toFloat(), height.toFloat())
+                    lineTo(0f, height.toFloat())
+                    close()
+                }
+                paint.shader = LinearGradient(
+                    0f, height * 0.76f, 0f, height.toFloat(),
+                    intArrayOf(0xFF7CBF5A.toInt(), 0xFF3E7C3A.toInt()),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawPath(hill, paint)
+                paint.shader = null
+            }
+        }
+
+        retroCache = bmp
+        return bmp
+    }
+}
+
+/**
+ * Barres de signal dessinées (pas de glyphes Unicode, mal rendus par
+ * certaines polices Keitai). Niveau 0 à 4.
+ */
+class SignalBarsView(context: Context) : android.view.View(context) {
+    var level: Int = 0
+        set(value) {
+            val v = value.coerceIn(0, 4)
+            if (v != field) { field = v; invalidate() }
+        }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(SymbianUi.dp(context, 26), SymbianUi.dp(context, 16))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val barWidth = width / 6f
+        for (i in 0 until 4) {
+            val barHeight = height * (0.3f + 0.23f * i)
+            paint.color = if (i < level) SymbianUi.TEXT else if (SymbianUi.TEXT == Color.BLACK) 0x55000000 else 0x55FFFFFF
+            val left = i * barWidth * 1.5f
+            canvas.drawRect(left, height - barHeight, left + barWidth, height.toFloat(), paint)
+        }
+        if (level == 0) {
+            paint.color = 0xFFFF6B6B.toInt()
+            paint.strokeWidth = SymbianUi.dp(context, 2).toFloat()
+            canvas.drawLine(0f, height.toFloat(), width.toFloat(), 0f, paint)
+        }
+    }
+}
+
+/** Batterie dessinée : contour, niveau de charge et éclair si en charge. */
+class BatteryView(context: Context) : android.view.View(context) {
+    var level: Int = -1
+        set(value) {
+            if (value != field) { field = value; invalidate() }
+        }
+    var charging: Boolean = false
+        set(value) {
+            if (value != field) { field = value; invalidate() }
+        }
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(SymbianUi.dp(context, 28), SymbianUi.dp(context, 14))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val tipWidth = SymbianUi.dp(context, 3).toFloat()
+        val bodyRight = width - tipWidth
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = SymbianUi.dp(context, 1).toFloat()
+        paint.color = SymbianUi.TEXT
+        canvas.drawRect(1f, 1f, bodyRight - 1f, height - 1f, paint)
+        paint.style = Paint.Style.FILL
+        canvas.drawRect(bodyRight, height * 0.3f, width.toFloat(), height * 0.7f, paint)
+        if (level >= 0) {
+            paint.color = when {
+                charging -> 0xFF7FE08A.toInt()
+                level <= 15 -> 0xFFFF6B6B.toInt()
+                else -> SymbianUi.TEXT
+            }
+            val innerWidth = (bodyRight - SymbianUi.dp(context, 4)) * level / 100f
+            canvas.drawRect(
+                SymbianUi.dp(context, 2).toFloat(), SymbianUi.dp(context, 2).toFloat(),
+                SymbianUi.dp(context, 2) + innerWidth, height - SymbianUi.dp(context, 2).toFloat(),
+                paint
+            )
+        }
+        if (charging) {
+            paint.color = 0xFF071C33.toInt()
+            val cx = bodyRight / 2f
+            val path = Path().apply {
+                moveTo(cx + 2f, 1f)
+                lineTo(cx - 3f, height / 2f)
+                lineTo(cx, height / 2f)
+                lineTo(cx - 2f, height - 1f)
+                lineTo(cx + 3f, height / 2f)
+                lineTo(cx, height / 2f)
+                close()
+            }
+            canvas.drawPath(path, paint)
+        }
+    }
+}
+
+
+/**
+ * Écran de veille horloge façon DVD : l'heure rebondit sur les bords et
+ * change de couleur à chaque rebond. Adapté au thème (police pixel en
+ * Rétro Bureau, couleurs du thème ailleurs).
+ */
+class BouncingClockView(context: android.content.Context) : android.view.View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var x = 40f
+    private var y = 80f
+    private var vx = 2.2f
+    private var vy = 1.7f
+    private var colorIndex = 0
+    private val palette = intArrayOf(
+        0xFF37C93F.toInt(), 0xFF2E9BE6.toInt(), 0xFFFF5DA2.toInt(),
+        0xFFFFC93F.toInt(), 0xFF9B5DE5.toInt(), 0xFF00C2A8.toInt(),
+        0xFFFF6B35.toInt(), 0xFFFFFFFF.toInt()
+    )
+    private val animator = object : Runnable {
+        override fun run() {
+            step()
+            handler.postDelayed(this, 33L)
+        }
+    }
+
+    fun start() {
+        setBackgroundColor(Color.BLACK)
+        handler.removeCallbacks(animator)
+        handler.post(animator)
+    }
+
+    fun stop() = handler.removeCallbacks(animator)
+
+    private var cachedMinute = -1L
+    private var cachedTime = ""
+    private var cachedDate = ""
+
+    /** Heure et date formatées une fois par minute, pas à chaque image
+     *  (30 fois par seconde) : SimpleDateFormat est coûteux en GC. */
+    private fun refreshTexts() {
+        val minute = System.currentTimeMillis() / 60000L
+        if (minute == cachedMinute) return
+        cachedMinute = minute
+        val now = java.util.Date()
+        cachedTime = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE)
+            .format(now)
+        cachedDate = java.text.SimpleDateFormat(
+            "EEEE d MMMM", java.util.Locale.FRANCE
+        ).format(now)
+    }
+
+    private fun step() {
+        if (width == 0 || height == 0) return
+        refreshTexts()
+        paint.textSize = SymbianUi.dp(context, 54).toFloat()
+        val timeWidth = paint.measureText(cachedTime)
+        paint.textSize = SymbianUi.dp(context, 16).toFloat()
+        val dateWidth = paint.measureText(cachedDate)
+        // Borner par la ligne la plus large : la date, plus longue que
+        // l'heure, ne doit jamais être coupée au bord droit.
+        val tw = maxOf(timeWidth, dateWidth)
+        val th = SymbianUi.dp(context, 54).toFloat()
+        x += vx; y += vy
+        var bounced = false
+        if (tw >= width) {
+            x = 0f
+        } else {
+            if (x < 0) { x = 0f; vx = kotlin.math.abs(vx); bounced = true }
+            if (x + tw > width) {
+                x = width - tw; vx = -kotlin.math.abs(vx); bounced = true
+            }
+        }
+        if (y < th) { y = th; vy = kotlin.math.abs(vy); bounced = true }
+        val maxY = height - SymbianUi.dp(context, 30).toFloat()
+        if (y > maxY) { y = maxY; vy = -kotlin.math.abs(vy); bounced = true }
+        if (bounced) colorIndex = (colorIndex + 1) % palette.size
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        refreshTexts()
+        paint.color = palette[colorIndex]
+        paint.textAlign = Paint.Align.LEFT
+        if (SymbianUi.style == SymbianUi.Style.WIN95) {
+            paint.typeface = SymbianUi.pixelTypeface(context)
+            paint.isAntiAlias = false
+        } else {
+            paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+            paint.isAntiAlias = true
+        }
+        paint.textSize = SymbianUi.dp(context, 54).toFloat()
+        canvas.drawText(cachedTime, x, y, paint)
+        paint.textSize = SymbianUi.dp(context, 16).toFloat()
+        canvas.drawText(cachedDate, x, y + SymbianUi.dp(context, 26), paint)
+    }
+}
+
+/** Barre de valeur (volume, luminosité) adaptée au thème. */
+class ValueSliderView(context: android.content.Context) : android.view.View(context) {
+    var fraction: Float = 0f
+        set(value) {
+            field = if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+            invalidate()
+        }
+    var highlighted: Boolean = false
+        set(value) { field = value; invalidate() }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val h = height.toFloat()
+        val radius = h / 2f
+        val track = when (SymbianUi.style) {
+            SymbianUi.Style.WIN95 -> 0xFF808080.toInt()
+            SymbianUi.Style.MAC -> 0xFFB8C4CC.toInt()
+            else -> 0x66000000
+        }
+        val fill = when (SymbianUi.style) {
+            SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
+            SymbianUi.Style.MAC -> 0xFF2E6FD8.toInt()
+            SymbianUi.Style.AERO -> 0xFF37C93F.toInt()
+            SymbianUi.Style.FLAT -> SymbianUi.BLUE_MID
+        }
+        paint.style = Paint.Style.FILL
+        paint.color = track
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), h, radius, radius, paint)
+        if (fraction > 0f) {
+            paint.color = fill
+            val right = (width * fraction).coerceAtLeast(h)
+            canvas.drawRoundRect(0f, 0f, right, h, radius, radius, paint)
+            if (SymbianUi.style == SymbianUi.Style.AERO) {
+                paint.color = 0x59FFFFFF
+                canvas.drawRoundRect(0f, 0f, right, h * 0.52f, radius, radius, paint)
+            }
+        }
+        // Bouton coulissant
+        val knobR = h * 0.42f
+        val knobX = (width * fraction).coerceIn(knobR + 2f, maxOf(knobR + 2f, width - knobR - 2f))
+        paint.color = 0x40000000
+        canvas.drawCircle(knobX, h / 2f + 2f, knobR, paint)
+        paint.color = Color.WHITE
+        canvas.drawCircle(knobX, h / 2f, knobR, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = if (highlighted) 5f else 2f
+        paint.color = when {
+            highlighted && SymbianUi.style == SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
+            highlighted -> Color.WHITE
+            else -> 0xAA10222E.toInt()
+        }
+        canvas.drawRoundRect(2f, 2f, width - 2f, h - 2f, radius, radius, paint)
+    }
+}

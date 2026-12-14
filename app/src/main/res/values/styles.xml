@@ -1,0 +1,46 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0b2a4a</item>
+        <item name="android:statusBarColor">#071c33</item>
+        <item name="android:navigationBarColor">#071c33</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="DialogAero" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#123f66</item>
+        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorSecondary">#cfe6f5</item>
+        <item name="android:colorAccent">#37c93f</item>
+        <item name="android:listSelector">#2e7cc4</item>
+        <item name="android:colorControlHighlight">#2e7cc4</item>
+        <item name="android:colorControlActivated">#37c93f</item>
+    </style>
+    <style name="DialogRetro" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#c0c0c0</item>
+        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:textColorSecondary">#404040</item>
+        <item name="android:colorAccent">#000080</item>
+        <item name="android:listSelector">#a8b8e0</item>
+        <item name="android:colorControlHighlight">#a8b8e0</item>
+        <item name="android:colorControlActivated">#000080</item>
+    </style>
+    <style name="DialogFlat" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#1b2a38</item>
+        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorSecondary">#b8c9d6</item>
+        <item name="android:colorAccent">#2e9be6</item>
+        <item name="android:listSelector">#2e6fd8</item>
+        <item name="android:colorControlHighlight">#2e6fd8</item>
+        <item name="android:colorControlActivated">#2e9be6</item>
+    </style>
+    <style name="DialogAqua" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#e8edf2</item>
+        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:textColorSecondary">#555555</item>
+        <item name="android:colorAccent">#2e6fd8</item>
+        <item name="android:listSelector">#8fc0e8</item>
+        <item name="android:colorControlHighlight">#8fc0e8</item>
+        <item name="android:colorControlActivated">#2e6fd8</item>
+    </style>
+</resources>

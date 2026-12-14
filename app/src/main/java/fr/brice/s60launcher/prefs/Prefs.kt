@@ -1,0 +1,350 @@
+package fr.brice.s60launcher.prefs
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.view.KeyEvent
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Tous les réglages persistants du launcher (SharedPreferences, léger et fiable). */
+class Prefs(context: Context) {
+    private val sp: SharedPreferences =
+        context.applicationContext.getSharedPreferences("s60_launcher", Context.MODE_PRIVATE)
+
+    var clock24: Boolean
+        get() = sp.getBoolean("clock24", true)
+        set(v) = sp.edit().putBoolean("clock24", v).apply()
+
+    var showDate: Boolean
+        get() = sp.getBoolean("showDate", true)
+        set(v) = sp.edit().putBoolean("showDate", v).apply()
+
+    var showMusic: Boolean
+        get() = sp.getBoolean("showMusic", true)
+        set(v) = sp.edit().putBoolean("showMusic", v).apply()
+
+
+    var showGauges: Boolean
+        get() = sp.getBoolean("showGauges", true)
+        set(v) = sp.edit().putBoolean("showGauges", v).apply()
+
+    var phonePermissionAsked: Boolean
+        get() = sp.getBoolean("phonePermissionAsked", false)
+        set(v) = sp.edit().putBoolean("phonePermissionAsked", v).apply()
+
+    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design. */
+    /** Délai d'écran de veille en secondes, 0 = jamais. */
+    /** Luminosité du launcher 10-255, -1 = suivre le système. */
+    var brightness: Int
+        get() = sp.getInt("brightness", -1).let {
+            if (it < 0) -1 else it.coerceIn(10, 255)
+        }
+        set(v) = sp.edit()
+            .putInt("brightness", if (v < 0) -1 else v.coerceIn(10, 255)).apply()
+
+    var screensaverDelay: Int
+        get() = sp.getInt("screensaverDelay", 60).let {
+            if (it in intArrayOf(0, 30, 60, 120, 300)) it else 60
+        }
+        set(v) = sp.edit().putInt("screensaverDelay", v).apply()
+
+    var themeStyle: Int
+        get() = sp.getInt("themeStyle", 0).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 3)).apply()
+
+    var showToggles: Boolean
+        get() = sp.getBoolean("showToggles", true)
+        set(v) = sp.edit().putBoolean("showToggles", v).apply()
+
+    var showWeather: Boolean
+        get() = sp.getBoolean("showWeather", true)
+        set(v) = sp.edit().putBoolean("showWeather", v).apply()
+
+    var weatherCity: String
+        get() = sp.getString("weatherCity", "") ?: ""
+        set(v) = sp.edit().putString("weatherCity", v).apply()
+
+    var weatherLatitude: Double
+        get() = sp.getFloat("weatherLatitude", Float.NaN).toDouble().let {
+            if (it.isFinite() && it in -90.0..90.0) it else Double.NaN
+        }
+        set(v) = sp.edit().putFloat("weatherLatitude", v.toFloat()).apply()
+
+    var weatherLongitude: Double
+        get() = sp.getFloat("weatherLongitude", Float.NaN).toDouble().let {
+            if (it.isFinite() && it in -180.0..180.0) it else Double.NaN
+        }
+        set(v) = sp.edit().putFloat("weatherLongitude", v.toFloat()).apply()
+
+    var weatherTemperature: Int
+        get() = sp.getInt("weatherTemperature", Int.MIN_VALUE)
+        set(v) = sp.edit().putInt("weatherTemperature", v).apply()
+
+    var weatherCode: Int
+        get() = sp.getInt("weatherCode", -1)
+        set(v) = sp.edit().putInt("weatherCode", v).apply()
+
+    var weatherUpdatedAt: Long
+        get() = sp.getLong("weatherUpdatedAt", 0L)
+        set(v) = sp.edit().putLong("weatherUpdatedAt", v).apply()
+
+    var numericShortcuts: Boolean
+        get() = sp.getBoolean("numericShortcuts", true)
+        set(v) = sp.edit().putBoolean("numericShortcuts", v).apply()
+
+    var columns: Int
+        get() = sp.getInt("columns", 3).coerceIn(3, 5)
+        set(v) = sp.edit().putInt("columns", v.coerceIn(3, 5)).apply()
+
+    /** 0 = petit, 1 = normal, 2 = grand */
+    var iconSize: Int
+        get() = sp.getInt("iconSize", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("iconSize", v.coerceIn(0, 2)).apply()
+
+    /** 0 = petit, 1 = normal, 2 = grand */
+    var textSize: Int
+        get() = sp.getInt("textSize", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("textSize", v.coerceIn(0, 2)).apply()
+
+    var leftAction: String
+        get() = sp.getString("leftAction", ACTION_MENU) ?: ACTION_MENU
+        set(v) = sp.edit().putString("leftAction", v).apply()
+
+    var rightAction: String
+        get() = sp.getString("rightAction", ACTION_CONTACTS) ?: ACTION_CONTACTS
+        set(v) = sp.edit().putString("rightAction", v).apply()
+
+    /**
+     * Codes physiques des touches programmables appris sur l'appareil
+     * (0 = non appris). Les codes varient selon les modèles de Keitai :
+     * certains envoient SOFT_LEFT/RIGHT ou F1/F2, d'autres des codes
+     * constructeur, parfois KEYCODE_UNKNOWN avec seulement un scanCode.
+     */
+    var leftKeyCode: Int
+        get() = sp.getInt("leftKeyCode", 0)
+        set(v) = sp.edit().putInt("leftKeyCode", v).apply()
+
+    var leftScanCode: Int
+        get() = sp.getInt("leftScanCode", 0)
+        set(v) = sp.edit().putInt("leftScanCode", v).apply()
+
+    var rightKeyCode: Int
+        get() = sp.getInt("rightKeyCode", 0)
+        set(v) = sp.edit().putInt("rightKeyCode", v).apply()
+
+    var rightScanCode: Int
+        get() = sp.getInt("rightScanCode", 0)
+        set(v) = sp.edit().putInt("rightScanCode", v).apply()
+
+    fun clearLearnedSoftKeys() {
+        sp.edit()
+            .putInt("leftKeyCode", 0).putInt("leftScanCode", 0)
+            .putInt("rightKeyCode", 0).putInt("rightScanCode", 0)
+            .apply()
+    }
+
+    /**
+     * Une fois apprises, les touches réelles font foi : les codes standards
+     * ne sont plus consultés, sinon un code standard d'un côté (par exemple
+     * F1 appris comme touche droite) serait capté par l'autre côté, vérifié
+     * en premier dans les écrans.
+     */
+    fun isLeftSoftKey(event: KeyEvent): Boolean =
+        if (leftKeyCode != 0 || leftScanCode != 0) {
+            matchesLearned(event, leftKeyCode, leftScanCode)
+        } else {
+            event.keyCode == KeyEvent.KEYCODE_SOFT_LEFT ||
+                event.keyCode == KeyEvent.KEYCODE_F1
+        }
+
+    fun isRightSoftKey(event: KeyEvent): Boolean =
+        if (rightKeyCode != 0 || rightScanCode != 0) {
+            matchesLearned(event, rightKeyCode, rightScanCode)
+        } else {
+            event.keyCode == KeyEvent.KEYCODE_SOFT_RIGHT ||
+                event.keyCode == KeyEvent.KEYCODE_F2
+        }
+
+    private fun matchesLearned(event: KeyEvent, keyCode: Int, scanCode: Int): Boolean {
+        // Une touche de navigation apprise par erreur bloquerait
+        // l'interface : on l'ignore et on retombe sur le comportement sûr.
+        if (keyCode in DANGEROUS_KEYS) return false
+        if (keyCode == 0 || keyCode == KeyEvent.KEYCODE_UNKNOWN) {
+            return scanCode != 0 && event.scanCode == scanCode
+        }
+        if (event.keyCode != keyCode) return false
+        // Deux touches physiques peuvent partager le même keyCode et ne se
+        // distinguer que par leur scanCode : quand il a été appris, il doit
+        // aussi correspondre, sinon la touche droite déclencherait
+        // l'action de la gauche (vérifiée en premier).
+        return scanCode == 0 || event.scanCode == 0 || event.scanCode == scanCode
+    }
+
+    /** "retro", "solid" ou "image" */
+    var wallpaperMode: String
+        get() = sp.getString("wallpaperMode", "retro") ?: "retro"
+        set(v) = sp.edit().putString("wallpaperMode", v).apply()
+
+    /** "fill", "fit" ou "center" */
+    var wallpaperFit: String
+        get() = sp.getString("wallpaperFit", "fill") ?: "fill"
+        set(v) = sp.edit().putString("wallpaperFit", v).apply()
+
+    var wallpaperColor: Int
+        get() = sp.getInt("wallpaperColor", 0xFF0B2A4A.toInt())
+        set(v) = sp.edit().putInt("wallpaperColor", v).apply()
+
+    /** Package du pack d'icônes, "" = icônes originales. */
+    var iconPack: String
+        get() = sp.getString("iconPack", "") ?: ""
+        set(v) = sp.edit().putString("iconPack", v).apply()
+
+    fun favorites(): List<String> = readList("favorites")
+    fun setFavorites(list: List<String>) = writeList("favorites", list)
+
+
+    fun appOrder(): List<String> = readList("appOrder")
+    fun setAppOrder(list: List<String>) = writeList("appOrder", list)
+
+    // Caches de lecture : iconFor() et les adaptateurs relisent ces
+    // réglages à chaque icône/ligne ; sans cache, le JSON entier était
+    // re-parsé à chaque affichage. Invalidés dès que la valeur brute
+    // change (écriture par cette instance ou une autre).
+    private val listCache = mutableMapOf<String, Pair<String, List<String>>>()
+    private var customIconsCache: Pair<String, Map<String, String>>? = null
+    private var folderMapCache: Pair<String, Map<String, String>>? = null
+
+    /** component -> nom de fichier d'icône personnalisée (dans filesDir/custom_icons). */
+    fun customIcon(component: String): String? {
+        val raw = sp.getString("customIcons", "{}") ?: "{}"
+        val cached = customIconsCache
+        val map = if (cached != null && cached.first == raw) {
+            cached.second
+        } else {
+            val obj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+            val parsed = mutableMapOf<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                obj.optString(k).ifEmpty { null }?.let { parsed[k] = it }
+            }
+            customIconsCache = raw to parsed
+            parsed
+        }
+        return map[component]
+    }
+
+    fun setCustomIcon(component: String, fileName: String?) {
+        val obj = readObject("customIcons")
+        if (fileName == null) obj.remove(component) else obj.put(component, fileName)
+        sp.edit().putString("customIcons", obj.toString()).apply()
+    }
+
+    data class Folder(val id: String, var name: String)
+
+    fun folders(): MutableList<Folder> {
+        val arr = readArray("folders")
+        val out = mutableListOf<Folder>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isEmpty() || out.any { it.id == id }) continue
+            out.add(Folder(id, o.optString("name", "Dossier").take(60)))
+        }
+        return out
+    }
+
+    fun setFolders(folders: List<Folder>) {
+        val arr = JSONArray()
+        folders.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name)) }
+        sp.edit().putString("folders", arr.toString()).apply()
+    }
+
+    /** component -> folderId */
+    fun folderOf(component: String): String? {
+        val obj = readObject("folderMap")
+        return if (obj.has(component)) obj.optString(component).ifEmpty { null } else null
+    }
+
+    fun setFolderOf(component: String, folderId: String?) {
+        val obj = readObject("folderMap")
+        if (folderId == null) obj.remove(component) else obj.put(component, folderId)
+        sp.edit().putString("folderMap", obj.toString()).apply()
+    }
+
+    fun folderMap(): Map<String, String> {
+        val raw = sp.getString("folderMap", "{}") ?: "{}"
+        val cached = folderMapCache
+        if (cached != null && cached.first == raw) return HashMap(cached.second)
+        val obj = try { JSONObject(raw) } catch (_: Exception) { JSONObject() }
+        val out = mutableMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            out[k] = obj.optString(k)
+        }
+        folderMapCache = raw to out
+        return HashMap(out)
+    }
+
+    private fun readList(key: String): List<String> {
+        val raw = sp.getString(key, "[]") ?: "[]"
+        val cached = listCache[key]
+        if (cached != null && cached.first == raw) return cached.second
+        val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val parsed = (0 until arr.length())
+            .mapNotNull { arr.optString(it).ifEmpty { null } }
+        listCache[key] = raw to parsed
+        return parsed
+    }
+
+    private fun writeList(key: String, list: List<String>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        sp.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun readArray(key: String): JSONArray =
+        try { JSONArray(sp.getString(key, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+
+    private fun readObject(key: String): JSONObject =
+        try { JSONObject(sp.getString(key, "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
+
+    companion object {
+        const val ACTION_MENU = "menu"
+        const val ACTION_CONTACTS = "contacts"
+        const val ACTION_SETTINGS = "settings"
+        const val ACTION_PHONE = "phone"
+        const val ACTION_MESSAGES = "messages"
+        const val ACTION_CAMERA = "camera"
+        const val ACTION_MUSIC = "music"
+        const val ACTION_NOTIFICATIONS = "notifications"
+        const val ACTION_APP_PREFIX = "app:"
+
+        /** Touches qui ne doivent jamais devenir des touches programmables. */
+        val DANGEROUS_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK,
+            KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_MENU,
+            KeyEvent.KEYCODE_CALL, KeyEvent.KEYCODE_ENDCALL,
+            KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_APP_SWITCH,
+            KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_SEARCH
+        )
+
+        fun actionLabel(action: String): String = when {
+            action == ACTION_MENU -> "Menu"
+            action == ACTION_CONTACTS -> "Contacts"
+            action == ACTION_SETTINGS -> "Réglages"
+            action == ACTION_PHONE -> "Téléphone"
+            action == ACTION_MESSAGES -> "Messages"
+            action == ACTION_CAMERA -> "Photo"
+            action == ACTION_MUSIC -> "Musique"
+            action == ACTION_NOTIFICATIONS -> "Notifications"
+            action.startsWith(ACTION_APP_PREFIX) -> "Application"
+            else -> "Menu"
+        }
+    }
+}

@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">S60 Launcher</string>
+    <string name="media_listener_label">S60 Launcher — musique et notifications</string>
+    <string name="settings_label">Réglages S60</string>
+    <string name="notifications_label">Notifications</string>
+</resources>

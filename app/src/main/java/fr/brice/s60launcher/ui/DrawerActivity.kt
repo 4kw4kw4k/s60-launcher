@@ -1,0 +1,640 @@
+package fr.brice.s60launcher.ui
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import fr.brice.s60launcher.apps.AppEntry
+import fr.brice.s60launcher.apps.AppRepository
+import fr.brice.s60launcher.music.MediaNotificationListener
+import fr.brice.s60launcher.prefs.Prefs
+import java.io.File
+
+/**
+ * Menu principal façon Symbian S60 : grille d'applications, dossiers, ordre personnalisable,
+ * options par appui long sur OK ou touche Menu. Entièrement navigable aux flèches.
+ */
+class DrawerActivity : Activity() {
+
+    private sealed class Entry {
+        data class App(val app: AppEntry) : Entry()
+        data class FolderEntry(val folder: Prefs.Folder, val count: Int) : Entry()
+    }
+
+    private lateinit var prefs: Prefs
+    private var appliedTheme: Int? = null
+    private var appliedStyle: SymbianUi.Style? = null
+    private lateinit var repo: AppRepository
+    private lateinit var grid: GridView
+    private lateinit var titleText: TextView
+    private lateinit var emptyText: TextView
+    private lateinit var adapter: DrawerAdapter
+
+    private var folderId: String? = null
+    private var allApps: List<AppEntry> = emptyList()
+    private var entries: List<Entry> = emptyList()
+    private var selectedPos = 0
+    private var pendingIconComponent: String? = null
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var longPressFired = false
+    private val longPressRunnable = Runnable {
+        longPressFired = true
+        showOptionsForSelected()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        SymbianUi.refreshTheme(this, prefs)
+        appliedTheme = SymbianUi.currentThemeBase()
+        appliedStyle = SymbianUi.style
+        repo = AppRepository(this)
+        folderId = intent.getStringExtra(EXTRA_FOLDER_ID)
+        buildUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        SymbianUi.applyBrightness(this, prefs)
+        SymbianUi.refreshTheme(this, prefs)
+        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
+            recreate()
+            return
+        }
+        reload()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        handler.removeCallbacks(longPressRunnable)
+    }
+
+    private fun buildUi() {
+        val root = FrameLayout(this)
+        val wallpaper = ImageView(this).apply { layoutParams = FrameLayout.LayoutParams(-1, -1) }
+        SymbianUi.applyWallpaper(this, prefs, wallpaper)
+        root.addView(wallpaper)
+        root.addView(View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+            setBackgroundColor(SymbianUi.overlayColor())
+        })
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+        root.addView(column)
+
+        val titleBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = SymbianUi.barDrawable()
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        titleText = SymbianUi.text(this, "Menu", 16f, bold = true)
+        titleBar.addView(titleText)
+        column.addView(titleBar)
+
+        val content = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        grid = GridView(this).apply {
+            numColumns = prefs.columns
+            // Colonnes de largeur égale et espacements suffisants : aucun
+            // chevauchement d'icônes, même sur les petits écrans Keitai.
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            gravity = Gravity.CENTER
+            horizontalSpacing = dp(4)
+            verticalSpacing = dp(6)
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            isFocusable = true
+            isFocusableInTouchMode = true
+            selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            setOnItemClickListener { _, _, position, _ -> openEntry(position) }
+            setOnItemSelectedListener(object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
+                ) {
+                    selectedPos = position
+                    highlightSelection()
+                }
+
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            })
+        }
+        adapter = DrawerAdapter()
+        grid.adapter = adapter
+        content.addView(grid, FrameLayout.LayoutParams(-1, -1))
+        emptyText = SymbianUi.text(this, "Aucune application", 15f, gravity = Gravity.CENTER).apply {
+            visibility = View.GONE
+        }
+        content.addView(
+            emptyText,
+            FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)
+        )
+        column.addView(content)
+
+        val softBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = SymbianUi.barDrawable()
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        val options = SymbianUi.text(this, "Options", 14f, bold = true)
+        val hint = SymbianUi.text(this, "OK : ouvrir", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
+        val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
+        options.setOnClickListener { showOptionsForSelected() }
+        back.setOnClickListener { finish() }
+        softBar.addView(options, LinearLayout.LayoutParams(0, -2, 1f))
+        softBar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
+        softBar.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
+        column.addView(softBar)
+
+        setContentView(root)
+    }
+
+    private fun reload() {
+        allApps = repo.loadApps()
+        val folderMap = prefs.folderMap()
+        val folders = prefs.folders()
+        entries = if (folderId == null) {
+            titleText.text = "Menu"
+            val folderEntries = folders.map { folder ->
+                Entry.FolderEntry(folder, allApps.count { folderMap[it.component] == folder.id })
+            }
+            val rootApps = allApps.filter { folderMap[it.component] == null }
+                .map { Entry.App(it) }
+            folderEntries + rootApps
+        } else {
+            val folder = folders.firstOrNull { it.id == folderId }
+            titleText.text = folder?.name ?: "Dossier"
+            allApps.filter { folderMap[it.component] == folderId }.map { Entry.App(it) }
+        }
+        emptyText.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+        if (selectedPos >= entries.size) selectedPos = (entries.size - 1).coerceAtLeast(0)
+        adapter.notifyDataSetChanged()
+        grid.post {
+            grid.requestFocus()
+            if (entries.isNotEmpty()) grid.setSelection(selectedPos)
+            highlightSelection()
+        }
+    }
+
+    private fun highlightSelection() {
+        for (i in 0 until grid.childCount) {
+            val position = grid.firstVisiblePosition + i
+            SymbianUi.highlightRow(grid.getChildAt(i), position == selectedPos)
+        }
+    }
+
+    private fun openEntry(position: Int) {
+        when (val entry = entries.getOrNull(position) ?: return) {
+            is Entry.App -> if (!repo.launch(entry.app)) {
+                    Toast.makeText(this, "Impossible d'ouvrir ${entry.app.label}", Toast.LENGTH_SHORT).show()
+                }
+            is Entry.FolderEntry -> {
+                startActivity(
+                    Intent(this, DrawerActivity::class.java)
+                        .putExtra(EXTRA_FOLDER_ID, entry.folder.id)
+                )
+            }
+        }
+    }
+
+    private fun showOptionsForSelected() {
+        when (val entry = entries.getOrNull(selectedPos) ?: return) {
+            is Entry.App -> showAppOptions(entry.app)
+            is Entry.FolderEntry -> showFolderOptions(entry.folder)
+        }
+    }
+
+    private fun showAppOptions(app: AppEntry) {
+        val isFavorite = prefs.favorites().contains(app.component)
+        val inFolder = prefs.folderOf(app.component) != null
+        val hasCustomIcon = prefs.customIcon(app.component) != null
+        val labels = mutableListOf(
+            "Ouvrir",
+            if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
+            "Déplacer avant",
+            "Déplacer après",
+            "Mettre dans un dossier…"
+        )
+        if (inFolder) labels.add("Retirer du dossier")
+        labels.add("Icône personnalisée…")
+        if (hasCustomIcon) labels.add("Réinitialiser l'icône")
+        labels.add("Informations sur l'application")
+        labels.add("Réglages du launcher")
+
+        SymbianUi.alert(this)
+            .setTitle(app.label)
+            .setItems(labels.toTypedArray()) { _, which ->
+                when (labels[which]) {
+                    "Ouvrir" -> repo.launch(app)
+                    "Ajouter aux favoris" -> toggleFavorite(app, true)
+                    "Retirer des favoris" -> toggleFavorite(app, false)
+                    "Déplacer avant" -> moveApp(app, -1)
+                    "Déplacer après" -> moveApp(app, +1)
+                    "Mettre dans un dossier…" -> chooseFolder(app)
+                    "Retirer du dossier" -> {
+                        prefs.setFolderOf(app.component, null)
+                        reload()
+                    }
+                    "Icône personnalisée…" -> pickCustomIcon(app)
+                    "Réinitialiser l'icône" -> {
+                        // Supprimer aussi le fichier : l'image importée
+                        // ne doit pas rester dans le stockage privé.
+                        prefs.customIcon(app.component)?.let { old ->
+                            File(
+                                File(filesDir, "custom_icons"), File(old).name
+                            ).delete()
+                        }
+                        prefs.setCustomIcon(app.component, null)
+                        repo.clearIconCache()
+                        reload()
+                    }
+                    "Informations sur l'application" -> openAppInfo(app)
+                    "Réglages du launcher" ->
+                        startActivity(Intent(this, SettingsActivity::class.java))
+                }
+            }
+            .show()
+    }
+
+    private fun showFolderOptions(folder: Prefs.Folder) {
+        val labels = arrayOf("Ouvrir", "Renommer", "Supprimer le dossier")
+        SymbianUi.alert(this)
+            .setTitle(folder.name)
+            .setItems(labels) { _, which ->
+                when (labels[which]) {
+                    "Ouvrir" -> openEntry(selectedPos)
+                    "Renommer" -> promptFolderName(folder.name) { name ->
+                        val folders = prefs.folders()
+                        folders.firstOrNull { it.id == folder.id }?.name = name
+                        prefs.setFolders(folders)
+                        reload()
+                    }
+                    "Supprimer le dossier" -> {
+                        prefs.folderMap()
+                            .filterValues { it == folder.id }
+                            .keys.forEach { prefs.setFolderOf(it, null) }
+                        prefs.setFolders(prefs.folders().filter { it.id != folder.id })
+                        reload()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun toggleFavorite(app: AppEntry, add: Boolean) {
+        val favorites = prefs.favorites().toMutableList()
+        if (add) {
+            if (favorites.size >= 5) {
+                Toast.makeText(this, "5 favoris maximum sur l'accueil", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (!favorites.contains(app.component)) favorites.add(app.component)
+        } else {
+            favorites.remove(app.component)
+        }
+        prefs.setFavorites(favorites)
+        Toast.makeText(
+            this,
+            if (add) "${app.label} ajouté aux favoris" else "${app.label} retiré des favoris",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun moveApp(app: AppEntry, delta: Int) {
+        // Échanger avec le voisin *visible* dans la grille : l'ordre
+        // global contient aussi les applications rangées en dossier,
+        // et échanger avec l'une d'elles donnait l'impression que
+        // « Déplacer » ne faisait rien.
+        val entryPos = entries.indexOfFirst {
+            it is Entry.App && it.app.component == app.component
+        }
+        val neighbor = entries.getOrNull(entryPos + delta) as? Entry.App
+            ?: return
+        val order = allApps.map { it.component }.toMutableList()
+        val index = order.indexOf(app.component)
+        val target = order.indexOf(neighbor.app.component)
+        if (index < 0 || target < 0) return
+        order[index] = neighbor.app.component
+        order[target] = app.component
+        prefs.setAppOrder(order)
+        reload()
+        // Suit l'application déplacée dans la grille.
+        val newPos = entries.indexOfFirst { it is Entry.App && it.app.component == app.component }
+        if (newPos >= 0) {
+            selectedPos = newPos
+            grid.setSelection(newPos)
+        }
+    }
+
+    private fun chooseFolder(app: AppEntry) {
+        val folders = prefs.folders()
+        val labels = (folders.map { it.name } + "＋ Nouveau dossier…").toTypedArray()
+        SymbianUi.alert(this)
+            .setTitle("Dossier pour ${app.label}")
+            .setItems(labels) { _, which ->
+                if (which < folders.size) {
+                    prefs.setFolderOf(app.component, folders[which].id)
+                    reload()
+                } else {
+                    promptFolderName("") { name ->
+                        val folder = Prefs.Folder(
+                            "f" + java.util.UUID.randomUUID().toString(), name
+                        )
+                        prefs.setFolders(prefs.folders() + folder)
+                        prefs.setFolderOf(app.component, folder.id)
+                        reload()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun promptFolderName(initial: String, onOk: (String) -> Unit) {
+        val input = EditText(this).apply {
+            setText(initial)
+            setSelection(text.length)
+            hint = "Nom du dossier"
+            setSingleLine(true)
+        }
+        SymbianUi.alert(this)
+            .setTitle("Nom du dossier")
+            .setView(input)
+            .setPositiveButton("OK") { _, _ ->
+                val name = input.text.toString().trim().take(60)
+                if (name.isNotEmpty()) onOk(name)
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+        input.requestFocus()
+    }
+
+    private fun pickCustomIcon(app: AppEntry) {
+        pendingIconComponent = app.component
+        if (!ImagePicker.hasPermission(this)) {
+            ImagePicker.requestPermission(this)
+            return
+        }
+        if (!ImagePicker.launch(this, REQUEST_CUSTOM_ICON)) {
+            Toast.makeText(this, "Aucune galerie disponible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == ImagePicker.PERMISSION_REQUEST) {
+            val component = pendingIconComponent
+            val app = allApps.firstOrNull { it.component == component }
+            if (grantResults.firstOrNull() ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED && app != null
+            ) {
+                pickCustomIcon(app)
+            } else {
+                Toast.makeText(
+                    this,
+                    "Permission refusée : impossible de lire l'image choisie",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    @Deprecated("startActivityForResult reste le plus simple sans AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CUSTOM_ICON || resultCode != RESULT_OK) return
+        val uri = ImageImport.extractUri(data) ?: return
+        val component = pendingIconComponent ?: return
+        val dir = File(filesDir, "custom_icons").apply { mkdirs() }
+        // Suffixe de hachage : deux composants ne différant que par la
+        // ponctuation (ex. classe interne $) donnaient le même fichier
+        // et partageaient donc la même icône personnalisée.
+        val fileName = component.replace(Regex("[^A-Za-z0-9]"), "_").take(80) +
+            "_" + Integer.toHexString(component.hashCode()) + ".img"
+        val error = ImageImport.copyToFile(
+            this, uri, File(dir, fileName), MAX_ICON_BYTES
+        )
+        if (error != null) {
+            Toast.makeText(
+                this, "Impossible de lire l'image : $error", Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        prefs.setCustomIcon(component, fileName)
+        repo.clearIconCache()
+        reload()
+    }
+
+    private fun openAppInfo(app: AppEntry) {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:${app.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Touche maintenue : pas de rafale d'options/ouvertures.
+        // Les flèches gardent leur répétition (navigation).
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&
+            event.keyCode !in intArrayOf(
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_MUTE
+            )
+        ) return true
+        when {
+            prefs.isLeftSoftKey(event) -> {
+                if (event.action == KeyEvent.ACTION_DOWN) showOptionsForSelected()
+                return true
+            }
+            prefs.isRightSoftKey(event) -> {
+                if (event.action == KeyEvent.ACTION_DOWN) finish()
+                return true
+            }
+            event.keyCode == KeyEvent.KEYCODE_MENU -> {
+                if (event.action == KeyEvent.ACTION_DOWN) showOptionsForSelected()
+                return true
+            }
+            event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    longPressFired = false
+                    handler.postDelayed(longPressRunnable, 650L)
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    handler.removeCallbacks(longPressRunnable)
+                    if (!longPressFired) openEntry(selectedPos)
+                }
+                return true
+            }
+            event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
+                if (event.action == KeyEvent.ACTION_DOWN && prefs.numericShortcuts) {
+                    val index = event.keyCode - KeyEvent.KEYCODE_1
+                    if (index < entries.size) {
+                        selectedPos = index
+                        grid.setSelection(index)
+                        openEntry(index)
+                        return true
+                    }
+                }
+            }
+        }
+        // Navigation manuelle dans la grille : au premier déplacement après
+        // l'ouverture, la sélection Android ne se déclenchait pas et la
+        // première icône restait surlignée en plus de la nouvelle.
+        if (event.action == KeyEvent.ACTION_DOWN && entries.isNotEmpty()) {
+            val columns = prefs.columns.coerceAtLeast(1)
+            val col = selectedPos % columns
+            val target = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_RIGHT ->
+                    if (col < columns - 1) selectedPos + 1 else selectedPos
+                KeyEvent.KEYCODE_DPAD_LEFT ->
+                    if (col > 0) selectedPos - 1 else selectedPos
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    // Dernière rangée incomplète : descendre sur la
+                    // dernière icône plutôt que rester bloqué au-dessus.
+                    val lastRowStart =
+                        ((entries.size - 1) / columns) * columns
+                    if (selectedPos < lastRowStart) {
+                        minOf(selectedPos + columns, entries.size - 1)
+                    } else selectedPos
+                }
+                KeyEvent.KEYCODE_DPAD_UP ->
+                    if (selectedPos - columns >= 0) selectedPos - columns
+                    else selectedPos
+                else -> -1
+            }
+            if (target >= 0) {
+                selectedPos = target.coerceAtMost(entries.size - 1)
+                grid.setSelection(selectedPos)
+                highlightSelection()
+                grid.post { highlightSelection() }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private inner class DrawerAdapter : BaseAdapter() {
+        override fun getCount(): Int = entries.size
+        override fun getItem(position: Int): Entry = entries[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val holder: Holder
+            val view: LinearLayout
+            if (convertView is LinearLayout && convertView.tag is Holder) {
+                view = convertView
+                holder = convertView.tag as Holder
+            } else {
+                view = LinearLayout(this@DrawerActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(3), dp(6), dp(3), dp(6))
+                }
+                val iconDp = when (prefs.iconSize) { 0 -> 36; 2 -> 56; else -> 46 }
+                val icon = ImageView(this@DrawerActivity).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                val badge = SymbianUi.badgeView(this@DrawerActivity, 0)
+                val iconWrap = FrameLayout(this@DrawerActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(iconDp + 8), dp(iconDp + 4))
+                    addView(icon, FrameLayout.LayoutParams(dp(iconDp), dp(iconDp)).apply {
+                        gravity = Gravity.CENTER
+                    })
+                    addView(badge)
+                }
+                val labelSp = when (prefs.textSize) { 0 -> 11f; 2 -> 15f; else -> 13f }
+                val label = SymbianUi.text(
+                    this@DrawerActivity, "", labelSp, gravity = Gravity.CENTER
+                ).apply {
+                    // Une seule ligne, hauteur fixe : les rangées de la grille
+                    // gardent toutes la même hauteur, sans se chevaucher.
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    if (SymbianUi.style == SymbianUi.Style.AERO) setShadowLayer(2f, 1f, 1f, Color.BLACK)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) }
+                }
+                view.addView(iconWrap)
+                view.addView(label)
+                holder = Holder(icon, label, badge)
+                view.tag = holder
+            }
+
+            // Taille d'icône et hauteur de cellule réappliquées à chaque
+            // recyclage, pour suivre les réglages sans vue périmée.
+            val iconDp = when (prefs.iconSize) { 0 -> 36; 2 -> 56; else -> 46 }
+            holder.icon.layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
+            holder.label.textSize = when (prefs.textSize) { 0 -> 11f; 2 -> 15f; else -> 13f }
+            view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 62))
+
+            when (val entry = entries[position]) {
+                is Entry.App -> {
+                    holder.icon.setImageDrawable(repo.iconFor(entry.app))
+                    holder.label.text = entry.app.label
+                    val n = MediaNotificationListener.badgeCounts[entry.app.packageName] ?: 0
+                    holder.badge.text = if (n > 99) "99+" else n.toString()
+                    holder.badge.visibility = if (n > 0) View.VISIBLE else View.GONE
+                }
+                is Entry.FolderEntry -> {
+                    holder.icon.setImageDrawable(folderDrawable())
+                    holder.label.text = "${entry.folder.name} (${entry.count})"
+                    holder.badge.visibility = View.GONE
+                }
+            }
+            SymbianUi.highlightRow(view, position == selectedPos)
+            return view
+        }
+    }
+
+    private class Holder(val icon: ImageView, val label: TextView, val badge: TextView)
+
+    private fun folderDrawable(): android.graphics.drawable.Drawable {
+        return android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            setColor(SymbianUi.BLUE_MID)
+            setStroke(dp(2), SymbianUi.BLUE_LIGHT)
+            cornerRadius = dp(10).toFloat()
+        }
+    }
+
+    private fun dp(value: Int): Int = SymbianUi.dp(this, value)
+
+    companion object {
+        const val EXTRA_FOLDER_ID = "folder_id"
+        private const val REQUEST_CUSTOM_ICON = 42
+        private const val MAX_ICON_BYTES = 5L * 1024 * 1024
+    }
+}
