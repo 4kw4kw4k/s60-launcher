@@ -156,18 +156,46 @@ object SystemStats {
     private var prevCpuIdle = -1L
     private var prevCgroupUsageUsec = -1L
     private var prevCgroupTimeMs = -1L
+    private var prevIdleUsec = -1L
+    private var prevIdleCores = 0
+    private var prevIdleTimeNs = -1L
+    private var prevSchedBusyNs = -1L
+    private var prevSchedCores = 0
+    private var prevSchedTimeNs = -1L
+    private var lastCpuPercent = -1
+    private var smoothedCpu = -1.0
+
+    /** Source ayant fourni la dernière mesure CPU (diagnostic À propos). */
+    var cpuSource: String = "aucune mesure pour l'instant"
+        private set
 
     /**
      * Charge CPU globale, par ordre de précision. Android bloque souvent
-     * /proc/stat et /proc/loadavg pour les applications : on essaie alors
-     * le compteur cgroup du système, puis le rapport fréquence actuelle /
-     * fréquence maximale des cœurs, qui reflète bien la demande en calcul.
+     * /proc/stat et /proc/loadavg pour les applications. La fréquence
+     * normalisée (v1.7.10) restait figée à 0 sur l'A207SH : au repos, la
+     * fréquence courante égale le plancher du gouverneur, donc le rapport
+     * (cur - min) / (max - min) vaut 0 presque tout le temps. On mesure
+     * donc d'abord une vraie occupation : temps d'inactivité des cœurs
+     * (cpuidle) et temps d'exécution de l'ordonnanceur (schedstat), qui
+     * bougent sous charge comme à vide. La fréquence ne sert plus qu'en
+     * dernier recours, avec lissage pour ne pas rater les pics brefs.
      */
     fun cpuPercent(): Int {
-        cpuFromProcStat()?.let { return it }
-        cpuFromCgroup()?.let { return it }
-        cpuFromFrequency()?.let { return it }
-        return cpuFromLoadAverage()
+        val measured = cpuFromProcStat()?.let { it to "/proc/stat" }
+            ?: cpuFromCpuIdle()?.let { it to "cpuidle (temps d'inactivité des cœurs)" }
+            ?: cpuFromSchedStat()?.let { it to "/proc/schedstat (ordonnanceur)" }
+            ?: cpuFromCgroup()?.let { it to "cgroup cpu.stat" }
+            ?: cpuFromLoadAverage()?.let { it to "/proc/loadavg" }
+            ?: cpuFromFrequency()?.let { it to "fréquence des cœurs (approximation)" }
+        if (measured == null) return lastCpuPercent
+        cpuSource = measured.second
+        // Lissage léger : la jauge réagit vite à la hausse, redescend
+        // en douceur, sans rester figée sur un échantillon isolé.
+        val raw = measured.first.toDouble()
+        smoothedCpu = if (smoothedCpu < 0 || raw > smoothedCpu) raw
+        else smoothedCpu * 0.55 + raw * 0.45
+        lastCpuPercent = smoothedCpu.toInt().coerceIn(0, 100)
+        return lastCpuPercent
     }
 
     private fun cpuFromProcStat(): Int? {
@@ -187,6 +215,101 @@ object SystemStats {
                 val busy = (total - prevTotal) - (idle - prevIdle)
                 (busy * 100 / (total - prevTotal)).toInt().coerceIn(0, 100)
             }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Occupation déduite du temps passé en états d'inactivité profonde
+     * par chaque cœur (/sys/devices/system/cpu/cpuN/cpuidle/stateX/time,
+     * en microsecondes). L'état POLL est exclu : le cœur y boucle en
+     * attendant, ce n'est pas du repos. Ces fichiers sysfs restent
+     * souvent lisibles là où /proc/stat est bloqué.
+     */
+    private fun cpuFromCpuIdle(): Int? {
+        return try {
+            val cpuDir = File("/sys/devices/system/cpu")
+            val cores = cpuDir.listFiles { f -> f.name.matches(Regex("cpu\\d+")) }
+                ?: return null
+            var idleUsec = 0L
+            var counted = 0
+            for (core in cores) {
+                val idleDir = File(core, "cpuidle")
+                val states = idleDir.listFiles { f -> f.name.startsWith("state") }
+                    ?: continue
+                var coreIdle = 0L
+                var coreSeen = false
+                for (state in states) {
+                    val name = try {
+                        File(state, "name").readText().trim()
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    if (name.equals("POLL", ignoreCase = true)) continue
+                    val time = readLong(File(state, "time")) ?: continue
+                    coreIdle += time
+                    coreSeen = true
+                }
+                if (coreSeen) {
+                    idleUsec += coreIdle
+                    counted++
+                }
+            }
+            if (counted == 0) return null
+            val now = System.nanoTime()
+            val prevIdle = prevIdleUsec
+            val prevCores = prevIdleCores
+            val prevTime = prevIdleTimeNs
+            prevIdleUsec = idleUsec
+            prevIdleCores = counted
+            prevIdleTimeNs = now
+            if (prevIdle < 0 || prevTime < 0 || counted != prevCores ||
+                now <= prevTime || idleUsec < prevIdle
+            ) return null
+            val elapsedUsec = (now - prevTime) / 1000L * counted
+            if (elapsedUsec <= 0) return null
+            val idleDelta = (idleUsec - prevIdle).coerceAtMost(elapsedUsec)
+            ((elapsedUsec - idleDelta) * 100 / elapsedUsec)
+                .toInt().coerceIn(0, 100)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Occupation déduite du temps d'exécution cumulé de l'ordonnanceur
+     * (/proc/schedstat, champ rq_cpu_time en nanosecondes par cœur).
+     */
+    private fun cpuFromSchedStat(): Int? {
+        return try {
+            var busyNs = 0L
+            var counted = 0
+            File("/proc/schedstat").bufferedReader().useLines { lines ->
+                for (line in lines) {
+                    if (!line.startsWith("cpu") || line.startsWith("cpu ")) continue
+                    val parts = line.trim().split(Regex("\\s+"))
+                    if (!parts[0].matches(Regex("cpu\\d+"))) continue
+                    val rq = parts.getOrNull(6)?.toLongOrNull() ?: continue
+                    busyNs += rq
+                    counted++
+                }
+            }
+            if (counted == 0) return null
+            val now = System.nanoTime()
+            val prevBusy = prevSchedBusyNs
+            val prevCores = prevSchedCores
+            val prevTime = prevSchedTimeNs
+            prevSchedBusyNs = busyNs
+            prevSchedCores = counted
+            prevSchedTimeNs = now
+            if (prevBusy < 0 || prevTime < 0 || counted != prevCores ||
+                now <= prevTime || busyNs < prevBusy
+            ) return null
+            val elapsedNs = (now - prevTime) * counted
+            if (elapsedNs <= 0) return null
+            val busyDelta = (busyNs - prevBusy).coerceAtMost(elapsedNs)
+            (busyDelta * 100 / elapsedNs).toInt().coerceIn(0, 100)
         } catch (_: Exception) {
             null
         }
@@ -220,6 +343,12 @@ object SystemStats {
         return null
     }
 
+    /**
+     * Dernier recours : position de la fréquence courante dans la liste
+     * des fréquences disponibles du cœur. Plus fin que le rapport
+     * normalisé min/max quand le plancher du gouverneur écrase l'échelle.
+     * Garde-fous : min == max ou valeurs aberrantes écartés.
+     */
     private fun cpuFromFrequency(): Int? {
         return try {
             val cpuDir = File("/sys/devices/system/cpu")
@@ -233,17 +362,24 @@ object SystemStats {
                     ?: readLong(File(freqDir, "cpuinfo_cur_freq")) ?: continue
                 val max = readLong(File(freqDir, "cpuinfo_max_freq"))
                     ?: readLong(File(freqDir, "scaling_max_freq")) ?: continue
-                val min = readLong(File(freqDir, "scaling_min_freq"))
-                    ?: readLong(File(freqDir, "cpuinfo_min_freq")) ?: 0L
-                if (max > min) {
-                    // Normalisé entre fréquence min et max : le rapport brut
-                    // cur/max affichait ~79 % à vide, car le gouverneur
-                    // maintient une fréquence plancher élevée. Ce n'est
-                    // toujours qu'une approximation de la demande, pas une
-                    // mesure d'occupation, mais elle retombe près de 0 à vide.
-                    ratioSum += (current - min).toDouble() / (max - min).toDouble()
-                    counted++
+                val min = readLong(File(freqDir, "cpuinfo_min_freq"))
+                    ?: readLong(File(freqDir, "scaling_min_freq")) ?: continue
+                if (max <= min || current < min / 2 || current > max * 2) continue
+                val available = try {
+                    File(freqDir, "scaling_available_frequencies").readText()
+                        .trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
+                        .filter { it in min..max }.sorted()
+                } catch (_: Exception) {
+                    emptyList()
                 }
+                ratioSum += if (available.size >= 2) {
+                    val index = available.indexOfLast { it <= current }
+                        .coerceAtLeast(0)
+                    index.toDouble() / (available.size - 1).toDouble()
+                } else {
+                    (current - min).toDouble() / (max - min).toDouble()
+                }
+                counted++
             }
             if (counted == 0) null
             else (ratioSum * 100 / counted).toInt().coerceIn(0, 100)
@@ -255,14 +391,14 @@ object SystemStats {
     private fun readLong(file: File): Long? =
         try { file.readText().trim().toLong() } catch (_: Exception) { null }
 
-    private fun cpuFromLoadAverage(): Int {
+    private fun cpuFromLoadAverage(): Int? {
         return try {
             val load1 = File("/proc/loadavg").readText()
                 .trim().split(Regex("\\s+")).first().toDouble()
             val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             (load1 * 100 / cores).toInt().coerceIn(0, 100)
         } catch (_: Exception) {
-            -1
+            null
         }
     }
 

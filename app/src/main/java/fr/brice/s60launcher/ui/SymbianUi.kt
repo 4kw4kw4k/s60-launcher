@@ -25,10 +25,20 @@ import java.io.File
 /** Palette et fabriques de vues dans l'esprit Symbian S60 : angles droits, bleu profond, texte compact. */
 object SymbianUi {
 
-    enum class Style { AERO, WIN95, FLAT, MAC }
+    enum class Style { AERO, WIN95, FLAT, MAC, NATIVE }
 
     var style: Style = Style.AERO
         private set
+
+    // Fermeture en cascade des écrans internes (menu, réglages,
+    // notifications, sélecteur) quand l'utilisateur quitte vers Home ou
+    // une application externe : l'écran du dessus pose ce drapeau en se
+    // fermant, chaque écran interne dessous se ferme à son tour en
+    // reprenant, et l'accueil l'efface. Sans cela, l'écran resté sous
+    // celui fermé (menu sous les réglages, par exemple) réapparaît plus
+    // tard au-dessus de l'accueil et le Keitai affiche « Another App is
+    // running. Display? » à l'appui sur Home.
+    var closeInternalScreens = false
     // Palette dérivée de la couleur du fond d'écran par refreshTheme() :
     // fond vert -> barres, panneaux et surbrillances verts, etc.
     var BLUE_DARK = 0xFF071C33.toInt(); private set
@@ -75,6 +85,7 @@ object SymbianUi {
             1 -> Style.WIN95
             2 -> Style.FLAT
             3 -> Style.MAC
+            4 -> Style.NATIVE
             else -> Style.AERO
         }
         if (baseColor == themeBase && newStyle == style) return false
@@ -111,6 +122,21 @@ object SymbianUi {
                 TEXT = Color.BLACK
                 TEXT_DIM = 0xFF555555.toInt()
                 PANEL = 0xF2FFFFFF.toInt()
+            }
+            Style.NATIVE -> {
+                // Android stock sobre : neutres sombres, bleu Holo et
+                // vert classique en accents, aucun effet glossy. La
+                // sélection clavier est quasi blanche (voir itemDrawable),
+                // donc impossible à confondre avec un état actif coloré.
+                BLUE_DARK = 0xFF121212.toInt()
+                BLUE = 0xFF1C1C1C.toInt()
+                BLUE_MID = 0xFF33B5E5.toInt()
+                BLUE_LIGHT = 0xFF99CC00.toInt()
+                HIGHLIGHT = 0xFFF5F5F5.toInt()
+                HIGHLIGHT_BORDER = 0xFF33B5E5.toInt()
+                TEXT = Color.WHITE
+                TEXT_DIM = 0xFFBDBDBD.toInt()
+                PANEL = 0xE61E1E1E.toInt()
             }
             Style.FLAT -> {
                 BLUE_DARK = shade(sat * 0.85f, 0.20f)
@@ -190,6 +216,7 @@ object SymbianUi {
     fun screenBackground(): Int = when (style) {
         Style.WIN95 -> 0xFFC0C0C0.toInt()
         Style.MAC -> 0xFFE8EDF2.toInt()
+        Style.NATIVE -> 0xFF121212.toInt()
         else -> BLUE_DARK
     }
 
@@ -197,6 +224,7 @@ object SymbianUi {
         Style.WIN95 -> 0xE6C0C0C0.toInt()
         Style.MAC -> 0xE6E8EDF2.toInt()
         Style.FLAT -> (0x73 shl 24) or (BLUE_DARK and 0xFFFFFF)
+        Style.NATIVE -> 0xD9121212.toInt()
         Style.AERO -> (0x4D shl 24) or (BLUE_DARK and 0xFFFFFF)
     }
 
@@ -222,6 +250,7 @@ object SymbianUi {
                 Style.WIN95 -> R.style.DialogRetro
                 Style.MAC -> R.style.DialogAqua
                 Style.FLAT -> R.style.DialogFlat
+                Style.NATIVE -> R.style.DialogNative
                 Style.AERO -> R.style.DialogAero
             }
         )
@@ -232,6 +261,7 @@ object SymbianUi {
     /** Pastille rouge de notification, à poser en haut à droite d'une icône. */
     fun badgeView(context: Context, count: Int): TextView {
         return TextView(context).apply {
+            tag = "notification-badge"
             text = if (count > 99) "99+" else count.toString()
             setTextColor(Color.WHITE)
             textSize = 10f
@@ -329,12 +359,17 @@ object SymbianUi {
         override fun onBoundsChange(bounds: Rect) { invalidateSelf() }
     }
 
-    private fun flatDrawable(fill: Int, radius: Float, stroke: Int? = null): GradientDrawable =
+    private fun flatDrawable(
+        fill: Int,
+        radius: Float,
+        stroke: Int? = null,
+        strokeWidth: Int = 1
+    ): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radius
             setColor(fill)
-            if (stroke != null) setStroke(1, stroke)
+            if (stroke != null) setStroke(strokeWidth, stroke)
         }
 
     fun barDrawable(): Drawable = when (style) {
@@ -346,6 +381,7 @@ object SymbianUi {
             setStroke(1, 0xFF8A949E.toInt())
         }
         Style.WIN95 -> BevelDrawable(0xFFC0C0C0.toInt())
+        Style.NATIVE -> flatDrawable(0xFF161616.toInt(), 0f, 0xFF2A2A2A.toInt())
         Style.FLAT -> flatDrawable(BLUE_DARK, 0f)
         Style.AERO -> GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -367,6 +403,11 @@ object SymbianUi {
             setStroke(1, 0xFF9AA6B2.toInt())
         }
         Style.WIN95 -> BevelDrawable(0xFFC0C0C0.toInt(), sunken = focused)
+        Style.NATIVE -> flatDrawable(
+            if (focused) 0xFF263238.toInt() else PANEL, 4f,
+            if (focused) BLUE_MID else 0xFF333333.toInt(),
+            if (focused) 2 else 1
+        )
         Style.FLAT -> flatDrawable(
             if (focused) BLUE else PANEL, 14f,
             if (focused) withAlpha(Color.WHITE, 0x66) else withAlpha(Color.WHITE, 0x26)
@@ -402,6 +443,7 @@ object SymbianUi {
             cornerRadius = 10f
             setStroke(1, 0xFF1C4E80.toInt())
         }
+        style == Style.NATIVE -> flatDrawable(HIGHLIGHT, 4f, HIGHLIGHT_BORDER, 2)
         style == Style.FLAT -> flatDrawable(HIGHLIGHT, 12f)
         else -> GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -429,14 +471,27 @@ object SymbianUi {
             on -> flatDrawable(HIGHLIGHT, 14f)
             else -> flatDrawable(withAlpha(BLUE_DARK, 0xCC), 14f, withAlpha(Color.WHITE, 0x33))
         }
+        Style.NATIVE -> when {
+            // Sélection quasi blanche, état actif vert : les deux
+            // informations restent lisibles séparément.
+            selected -> flatDrawable(HIGHLIGHT, 4f, HIGHLIGHT_BORDER, 2)
+            on -> flatDrawable(0xFF2E7D32.toInt(), 4f, BLUE_LIGHT)
+            else -> flatDrawable(0xE62A2A2A.toInt(), 4f, 0xFF555555.toInt())
+        }
     }
 
     /** Fond de sélection + texte lisible dessus, dans tous les thèmes. */
     fun highlightRow(view: android.view.View, selected: Boolean) {
         view.background = itemDrawable(selected)
         fun apply(v: android.view.View) {
-            if (v is TextView) {
-                v.setTextColor(if (selected) Color.WHITE else TEXT)
+            if (v is TextView && v.tag != "notification-badge") {
+                v.setTextColor(
+                    when {
+                        selected && style == Style.NATIVE -> 0xFF111111.toInt()
+                        selected -> Color.WHITE
+                        else -> TEXT
+                    }
+                )
             }
             if (v is android.view.ViewGroup) {
                 for (i in 0 until v.childCount) apply(v.getChildAt(i))
@@ -698,6 +753,26 @@ object SymbianUi {
                 }
                 paint.style = Paint.Style.FILL
             }
+            Style.NATIVE -> {
+                // Fond système sobre : gris très sombre, deux accents
+                // discrets bleu/vert, aucun logo ni asset externe. Un
+                // fond image ou couleur unie choisi par l'utilisateur
+                // reste respecté par applyWallpaper().
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(0xFF2A2A2A.toInt(), 0xFF121212.toInt(), 0xFF0D0D0D.toInt()),
+                    floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                paint.shader = null
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2f
+                paint.color = 0x2633B5E5
+                canvas.drawCircle(width * 0.82f, height * 0.16f, width * 0.42f, paint)
+                paint.color = 0x1F99CC00
+                canvas.drawCircle(width * 0.12f, height * 0.88f, width * 0.36f, paint)
+                paint.style = Paint.Style.FILL
+            }
             Style.FLAT -> {
                 // Dégradé vertical discret, une seule forme géométrique.
                 paint.shader = LinearGradient(
@@ -881,6 +956,13 @@ class BouncingClockView(context: android.content.Context) : android.view.View(co
         0xFFFFC93F.toInt(), 0xFF9B5DE5.toInt(), 0xFF00C2A8.toInt(),
         0xFFFF6B35.toInt(), 0xFFFFFFFF.toInt()
     )
+    private val nativePalette = intArrayOf(
+        0xFF33B5E5.toInt(), 0xFF99CC00.toInt(),
+        Color.WHITE, 0xFFBDBDBD.toInt()
+    )
+
+    private fun activePalette(): IntArray =
+        if (SymbianUi.style == SymbianUi.Style.NATIVE) nativePalette else palette
     private val animator = object : Runnable {
         override fun run() {
             step()
@@ -938,14 +1020,14 @@ class BouncingClockView(context: android.content.Context) : android.view.View(co
         if (y < th) { y = th; vy = kotlin.math.abs(vy); bounced = true }
         val maxY = height - SymbianUi.dp(context, 30).toFloat()
         if (y > maxY) { y = maxY; vy = -kotlin.math.abs(vy); bounced = true }
-        if (bounced) colorIndex = (colorIndex + 1) % palette.size
+        if (bounced) colorIndex = (colorIndex + 1) % activePalette().size
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         refreshTexts()
-        paint.color = palette[colorIndex]
+        paint.color = activePalette()[colorIndex % activePalette().size]
         paint.textAlign = Paint.Align.LEFT
         if (SymbianUi.style == SymbianUi.Style.WIN95) {
             paint.typeface = SymbianUi.pixelTypeface(context)
@@ -979,12 +1061,14 @@ class ValueSliderView(context: android.content.Context) : android.view.View(cont
         val track = when (SymbianUi.style) {
             SymbianUi.Style.WIN95 -> 0xFF808080.toInt()
             SymbianUi.Style.MAC -> 0xFFB8C4CC.toInt()
+            SymbianUi.Style.NATIVE -> 0xFF424242.toInt()
             else -> 0x66000000
         }
         val fill = when (SymbianUi.style) {
             SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
             SymbianUi.Style.MAC -> 0xFF2E6FD8.toInt()
             SymbianUi.Style.AERO -> 0xFF37C93F.toInt()
+            SymbianUi.Style.NATIVE -> 0xFF33B5E5.toInt()
             SymbianUi.Style.FLAT -> SymbianUi.BLUE_MID
         }
         paint.style = Paint.Style.FILL

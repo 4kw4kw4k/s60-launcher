@@ -63,6 +63,13 @@ object ActionExecutor {
         // externes partent dans leur propre tâche, sinon le Keitai affiche
         // « Another App is running. Display? » sur Home.
         val internal = intent.component?.packageName == context.packageName
+        if (internal) {
+            // Réutiliser l'écran interne déjà ouvert au lieu d'en empiler
+            // un second au-dessus de l'accueil.
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
         if (!internal || context !is android.app.Activity) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

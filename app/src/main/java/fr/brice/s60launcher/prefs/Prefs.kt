@@ -28,11 +28,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("showGauges", true)
         set(v) = sp.edit().putBoolean("showGauges", v).apply()
 
+    /** Mascotte chat sur l'accueil, discrète et activée par défaut. */
+    var showCatMascot: Boolean
+        get() = sp.getBoolean("showCatMascot", true)
+        set(v) = sp.edit().putBoolean("showCatMascot", v).apply()
+
     var phonePermissionAsked: Boolean
         get() = sp.getBoolean("phonePermissionAsked", false)
         set(v) = sp.edit().putBoolean("phonePermissionAsked", v).apply()
 
-    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design. */
+    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif. */
     /** Délai d'écran de veille en secondes, 0 = jamais. */
     /** Luminosité du launcher 10-255, -1 = suivre le système. */
     var brightness: Int
@@ -49,12 +54,32 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("screensaverDelay", v).apply()
 
     var themeStyle: Int
-        get() = sp.getInt("themeStyle", 0).coerceIn(0, 3)
-        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 3)).apply()
+        get() = sp.getInt("themeStyle", 0).coerceIn(0, 4)
+        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 4)).apply()
 
     var showToggles: Boolean
         get() = sp.getBoolean("showToggles", true)
         set(v) = sp.edit().putBoolean("showToggles", v).apply()
+
+    /**
+     * Boutons de raccourcis affichés sur l'accueil, dans l'ordre du
+     * catalogue. Par défaut les quatre historiques, pour ne rien changer
+     * après une mise à jour. Liste vide = rangée masquée.
+     */
+    fun toggleShortcuts(): List<String> {
+        val raw = sp.getString("toggleShortcuts", null)
+            ?: return DEFAULT_TOGGLES
+        val chosen = raw.split(',').map { it.trim() }.toSet()
+        return TOGGLE_CATALOG.map { it.first }.filter { it in chosen }
+            .take(MAX_TOGGLES)
+    }
+
+    fun setToggleShortcuts(list: List<String>) {
+        val valid = TOGGLE_CATALOG.map { it.first }
+            .filter { it in list.toSet() }.take(MAX_TOGGLES)
+        sp.edit().putString("toggleShortcuts", valid.joinToString(","))
+            .putBoolean("showToggles", valid.isNotEmpty()).apply()
+    }
 
     var showWeather: Boolean
         get() = sp.getBoolean("showWeather", true)
@@ -320,6 +345,28 @@ class Prefs(context: Context) {
         const val ACTION_MUSIC = "music"
         const val ACTION_NOTIFICATIONS = "notifications"
         const val ACTION_APP_PREFIX = "app:"
+
+        const val MAX_TOGGLES = 5
+
+        /** Catalogue des raccourcis : identifiant -> libellé court. */
+        val TOGGLE_CATALOG: List<Pair<String, String>> = listOf(
+            "wifi" to "Wi-Fi",
+            "bluetooth" to "Bluetooth",
+            "airplane" to "Avion",
+            "data" to "Data",
+            "hotspot" to "Partage",
+            "torch" to "Torche",
+            "gps" to "GPS",
+            "dnd" to "Silence",
+            "rotation" to "Rotation",
+            "brightness" to "Lumière"
+        )
+
+        val DEFAULT_TOGGLES: List<String> =
+            listOf("wifi", "bluetooth", "airplane", "data")
+
+        fun toggleLabel(id: String): String =
+            TOGGLE_CATALOG.firstOrNull { it.first == id }?.second ?: id
 
         /** Touches qui ne doivent jamais devenir des touches programmables. */
         val DANGEROUS_KEYS = setOf(

@@ -53,6 +53,7 @@ class DrawerActivity : Activity() {
     private var entries: List<Entry> = emptyList()
     private var selectedPos = 0
     private var pendingIconComponent: String? = null
+    private var leavingForInternalScreen = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var longPressFired = false
@@ -74,6 +75,11 @@ class DrawerActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        leavingForInternalScreen = false
+        if (SymbianUi.closeInternalScreens) {
+            finish()
+            return
+        }
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
@@ -86,6 +92,33 @@ class DrawerActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(longPressRunnable)
+    }
+
+    // Touche Home ou lancement d'une application externe : fermer le menu
+    // pour ne laisser que l'accueil dans la tâche. Un écran interne empilé
+    // au-dessus de l'accueil fait afficher au Keitai le dialogue système
+    // « Another App is running. Display? » à l'appui sur Home.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!leavingForInternalScreen) {
+            SymbianUi.closeInternalScreens = true
+            finish()
+        }
+    }
+
+    private fun goBack() {
+        if (folderId != null) {
+            folderId = null
+            selectedPos = 0
+            reload()
+        } else {
+            finish()
+        }
+    }
+
+    @Deprecated("Retour système : dossier vers racine du menu, sinon accueil")
+    override fun onBackPressed() {
+        goBack()
     }
 
     private fun buildUi() {
@@ -165,7 +198,7 @@ class DrawerActivity : Activity() {
         val hint = SymbianUi.text(this, "OK : ouvrir", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
         val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
         options.setOnClickListener { showOptionsForSelected() }
-        back.setOnClickListener { finish() }
+        back.setOnClickListener { goBack() }
         softBar.addView(options, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
@@ -210,14 +243,21 @@ class DrawerActivity : Activity() {
 
     private fun openEntry(position: Int) {
         when (val entry = entries.getOrNull(position) ?: return) {
-            is Entry.App -> if (!repo.launch(entry.app)) {
+            is Entry.App -> {
+                // Nos écrans (Réglages, Notifications) restent au-dessus du
+                // menu ; une application externe ferme le menu derrière elle.
+                if (entry.app.packageName == packageName) leavingForInternalScreen = true
+                if (!repo.launch(entry.app)) {
+                    leavingForInternalScreen = false
                     Toast.makeText(this, "Impossible d'ouvrir ${entry.app.label}", Toast.LENGTH_SHORT).show()
                 }
+            }
             is Entry.FolderEntry -> {
-                startActivity(
-                    Intent(this, DrawerActivity::class.java)
-                        .putExtra(EXTRA_FOLDER_ID, entry.folder.id)
-                )
+                // Dossier dans la même activité : empiler un second menu
+                // laisserait un écran interne au-dessus de l'accueil.
+                folderId = entry.folder.id
+                selectedPos = 0
+                reload()
             }
         }
     }
@@ -274,8 +314,10 @@ class DrawerActivity : Activity() {
                         reload()
                     }
                     "Informations sur l'application" -> openAppInfo(app)
-                    "Réglages du launcher" ->
+                    "Réglages du launcher" -> {
+                        leavingForInternalScreen = true
                         startActivity(Intent(this, SettingsActivity::class.java))
+                    }
                 }
             }
             .show()
@@ -481,7 +523,7 @@ class DrawerActivity : Activity() {
                 return true
             }
             prefs.isRightSoftKey(event) -> {
-                if (event.action == KeyEvent.ACTION_DOWN) finish()
+                if (event.action == KeyEvent.ACTION_DOWN) goBack()
                 return true
             }
             event.keyCode == KeyEvent.KEYCODE_MENU -> {

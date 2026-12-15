@@ -45,7 +45,19 @@ class AppPickerActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (SymbianUi.closeInternalScreens) {
+            finish()
+            return
+        }
         SymbianUi.applyBrightness(this, prefs)
+    }
+
+    // Touche Home : fermer le sélecteur et, en cascade, les réglages
+    // dessous (drapeau closeInternalScreens), retour direct à l'accueil.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        SymbianUi.closeInternalScreens = true
+        finish()
     }
 
     private fun buildUi() {

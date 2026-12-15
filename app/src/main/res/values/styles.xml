@@ -43,4 +43,15 @@
         <item name="android:colorControlHighlight">#8fc0e8</item>
         <item name="android:colorControlActivated">#2e6fd8</item>
     </style>
+    <style name="DialogNative" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">#212121</item>
+        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorSecondary">#bdbdbd</item>
+        <item name="android:textColorHint">#9e9e9e</item>
+        <item name="android:colorAccent">#33b5e5</item>
+        <item name="android:listSelector">#005b7a</item>
+        <item name="android:colorControlHighlight">#005b7a</item>
+        <item name="android:colorControlActivated">#99cc00</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
 </resources>

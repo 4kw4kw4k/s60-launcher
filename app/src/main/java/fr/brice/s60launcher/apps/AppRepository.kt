@@ -92,6 +92,8 @@ class AppRepository(private val context: Context) {
             }
             val internal = Intent().setComponent(
                 ComponentName(context.packageName, target)
+            ).addFlags(
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
             if (context !is android.app.Activity) {
                 internal.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

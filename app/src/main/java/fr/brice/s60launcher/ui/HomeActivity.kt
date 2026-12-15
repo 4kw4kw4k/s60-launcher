@@ -69,6 +69,9 @@ class HomeActivity : Activity() {
     private val toggleLabels = mutableListOf<TextView>()
     private val toggleSliders = mutableListOf<View>()
     private var toggleIndex = 0
+    private var currentToggleIds: List<String> = emptyList()
+    private var torchOn = false
+    private var torchCallbackRegistered = false
     private val gaugeViews = mutableMapOf<GaugeKind, GaugeView>()
     private val gaugeLabels = mutableMapOf<GaugeKind, TextView>()
     private val gaugeItems = mutableMapOf<GaugeKind, LinearLayout>()
@@ -101,6 +104,7 @@ class HomeActivity : Activity() {
     private var lastBadgeCounts: Map<String, Int> = emptyMap()
     private var cachedAllApps: List<AppEntry> = emptyList()
     private var idleSeconds = 0
+    private lateinit var catMascot: CatMascotView
     private lateinit var screensaver: BouncingClockView
     private val ticker = object : Runnable {
         override fun run() {
@@ -134,6 +138,7 @@ class HomeActivity : Activity() {
             if (delay > 0 && idleSeconds >= delay &&
                 screensaver.visibility != View.VISIBLE
             ) {
+                if (::catMascot.isInitialized) catMascot.stop()
                 screensaver.visibility = View.VISIBLE
                 screensaver.start()
             }
@@ -192,6 +197,7 @@ class HomeActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        SymbianUi.closeInternalScreens = false
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
@@ -208,6 +214,7 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+        if (::catMascot.isInitialized) catMascot.stop()
         if (::screensaver.isInitialized) {
             screensaver.stop()
             screensaver.visibility = View.GONE
@@ -366,7 +373,9 @@ class HomeActivity : Activity() {
         }
         column.addView(gaugesRow)
 
-        // Boutons d'activation : Wi-Fi, Bluetooth, mode avion, data mobile
+        // Boutons de raccourcis choisis dans les réglages (Wi-Fi,
+        // Bluetooth, partage de connexion, torche…) : reconstruits
+        // à chaque retour sur l'accueil si la sélection a changé.
         togglesRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -374,36 +383,6 @@ class HomeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(5)
             }
-        }
-        listOf("Wi-Fi", "Bluetooth", "Avion", "Data").forEachIndexed { index, name ->
-            val label = SymbianUi.text(
-                this, name, 11f, bold = true, gravity = Gravity.CENTER
-            ).apply { maxLines = 1 }
-            val slider = View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(68), dp(26)).apply {
-                    topMargin = dp(4)
-                }
-            }
-            val button = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(2), dp(6), dp(2), dp(6))
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    leftMargin = dp(2); rightMargin = dp(2)
-                }
-                addView(label)
-                addView(slider)
-                setOnClickListener {
-                    zone = Zone.TOGGLES
-                    toggleIndex = index
-                    updateFocusUi()
-                    activateToggle(index)
-                }
-            }
-            toggleViews.add(button)
-            toggleLabels.add(label)
-            toggleSliders.add(slider)
-            togglesRow.addView(button)
         }
         column.addView(togglesRow)
 
@@ -471,6 +450,11 @@ class HomeActivity : Activity() {
         softBar.addView(rightSoftText, LinearLayout.LayoutParams(0, -2, 1f))
         column.addView(softBar)
 
+        catMascot = CatMascotView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+        root.addView(catMascot)
+
         screensaver = BouncingClockView(this).apply {
             visibility = View.GONE
             layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
@@ -485,7 +469,17 @@ class HomeActivity : Activity() {
         dateText.visibility = if (prefs.showDate) View.VISIBLE else View.GONE
         musicPanel.visibility = if (prefs.showMusic) View.VISIBLE else View.GONE
         gaugesRow.visibility = if (prefs.showGauges) View.VISIBLE else View.GONE
-        togglesRow.visibility = if (prefs.showToggles) View.VISIBLE else View.GONE
+        if (prefs.showCatMascot && screensaver.visibility != View.VISIBLE) {
+            catMascot.visibility = View.VISIBLE
+            catMascot.start()
+        } else {
+            catMascot.stop()
+            catMascot.visibility = View.GONE
+        }
+        if (currentToggleIds != prefs.toggleShortcuts()) rebuildToggles()
+        togglesRow.visibility =
+            if (prefs.showToggles && currentToggleIds.isNotEmpty()) View.VISIBLE
+            else View.GONE
         refreshToggles()
         if (zone !in availableZones()) zone = Zone.FAVORITES
         leftSoftText.text = ActionExecutor.label(this, prefs.leftAction)
@@ -496,7 +490,7 @@ class HomeActivity : Activity() {
         refreshClock()
         refreshStatus()
         if (prefs.showGauges) refreshGauges()
-        if (prefs.showToggles) refreshToggles()
+        if (prefs.showToggles && currentToggleIds.isNotEmpty()) refreshToggles()
         refreshWeather()
         if (prefs.showMusic) refreshMusic()
         updateFocusUi()
@@ -555,7 +549,7 @@ class HomeActivity : Activity() {
 
     private fun availableZones(): List<Zone> {
         val zones = mutableListOf(Zone.NOTIFICATIONS, Zone.FAVORITES)
-        if (prefs.showToggles) zones.add(Zone.TOGGLES)
+        if (prefs.showToggles && currentToggleIds.isNotEmpty()) zones.add(Zone.TOGGLES)
         if (prefs.showMusic) zones.add(Zone.MUSIC)
         return zones
     }
@@ -594,42 +588,150 @@ class HomeActivity : Activity() {
         }
     }
 
-    private fun toggleState(index: Int): Boolean = try {
-        when (index) {
-            0 -> (applicationContext.getSystemService(android.net.wifi.WifiManager::class.java))
-                ?.isWifiEnabled == true
-            1 -> android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
-            2 -> android.provider.Settings.Global.getInt(
+    /** Reconstruit les boutons selon la sélection des réglages. */
+    private fun rebuildToggles() {
+        currentToggleIds = prefs.toggleShortcuts()
+        if (toggleIndex >= currentToggleIds.size) {
+            toggleIndex = (currentToggleIds.size - 1).coerceAtLeast(0)
+        }
+        toggleViews.clear()
+        toggleLabels.clear()
+        toggleSliders.clear()
+        togglesRow.removeAllViews()
+        val count = currentToggleIds.size
+        currentToggleIds.forEachIndexed { index, id ->
+            val label = SymbianUi.text(
+                this, Prefs.toggleLabel(id),
+                if (count >= 5) 10f else 11f,
+                bold = true, gravity = Gravity.CENTER
+            ).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            val slider = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(if (count >= 5) 48 else 68), dp(26)
+                ).apply { topMargin = dp(4) }
+            }
+            val button = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    leftMargin = dp(2); rightMargin = dp(2)
+                }
+                addView(label)
+                addView(slider)
+                setOnClickListener {
+                    zone = Zone.TOGGLES
+                    toggleIndex = index
+                    updateFocusUi()
+                    activateToggle(index)
+                }
+            }
+            toggleViews.add(button)
+            toggleLabels.add(label)
+            toggleSliders.add(slider)
+            togglesRow.addView(button)
+        }
+    }
+
+    /** État réel du raccourci quand Android permet de le lire. */
+    private fun toggleState(id: String): Boolean = try {
+        when (id) {
+            "wifi" -> (applicationContext.getSystemService(
+                android.net.wifi.WifiManager::class.java
+            ))?.isWifiEnabled == true
+            "bluetooth" ->
+                android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
+            "airplane" -> android.provider.Settings.Global.getInt(
                 contentResolver,
                 android.provider.Settings.Global.AIRPLANE_MODE_ON, 0
             ) == 1
-            else -> {
-                val tm = getSystemService(android.telephony.TelephonyManager::class.java)
-                tm?.isDataEnabled == true
+            "data" -> getSystemService(android.telephony.TelephonyManager::class.java)
+                ?.isDataEnabled == true
+            "hotspot" -> hotspotOn()
+            "torch" -> torchOn
+            "gps" -> android.provider.Settings.Secure.getInt(
+                contentResolver,
+                android.provider.Settings.Secure.LOCATION_MODE,
+                android.provider.Settings.Secure.LOCATION_MODE_OFF
+            ) != android.provider.Settings.Secure.LOCATION_MODE_OFF
+            "dnd" -> {
+                val nm = getSystemService(
+                    android.app.NotificationManager::class.java
+                )
+                nm != null && nm.currentInterruptionFilter !=
+                    android.app.NotificationManager.INTERRUPTION_FILTER_ALL &&
+                    nm.currentInterruptionFilter !=
+                    android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
             }
+            "rotation" -> android.provider.Settings.System.getInt(
+                contentResolver,
+                android.provider.Settings.System.ACCELEROMETER_ROTATION, 0
+            ) == 1
+            "brightness" -> prefs.brightness >= 0
+            else -> false
         }
     } catch (_: Exception) {
         false
     }
 
+    /**
+     * Point d'accès Wi-Fi actif ? L'API publique n'expose pas l'état :
+     * on tente la méthode cachée du WifiManager, puis la présence d'une
+     * interface réseau de partage active (ap0, swlan0…).
+     */
+    private fun hotspotOn(): Boolean {
+        try {
+            val wm = applicationContext.getSystemService(
+                android.net.wifi.WifiManager::class.java
+            )
+            if (wm != null) {
+                val method = wm.javaClass.getMethod("isWifiApEnabled")
+                return method.invoke(wm) as? Boolean == true
+            }
+        } catch (_: Exception) {
+            // Méthode cachée bloquée : repli sur les interfaces.
+        }
+        return try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            var found = false
+            while (!found && interfaces.hasMoreElements()) {
+                val iface = interfaces.nextElement()
+                val name = iface.name.lowercase(java.util.Locale.ROOT)
+                if ((name.startsWith("ap") || name.startsWith("swlan") ||
+                        name.contains("tether")) && iface.isUp
+                ) found = true
+            }
+            found
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun refreshToggles() {
-        val names = listOf("Wi-Fi", "Bluetooth", "Avion", "Data")
         val sliderStyle = SymbianUi.style == SymbianUi.Style.AERO ||
             SymbianUi.style == SymbianUi.Style.MAC
         toggleLabels.forEachIndexed { i, label ->
+            val id = currentToggleIds.getOrNull(i) ?: return@forEachIndexed
+            val name = Prefs.toggleLabel(id)
             label.text = if (sliderStyle) {
-                names[i]
+                name
             } else {
-                names[i] + "\n" + if (toggleState(i)) "ON" else "OFF"
+                name + "\n" + if (toggleState(id)) "ON" else "OFF"
             }
         }
-        toggleSliders.forEach { it.visibility = if (sliderStyle) View.VISIBLE else View.GONE }
+        toggleSliders.forEach {
+            it.visibility = if (sliderStyle) View.VISIBLE else View.GONE
+        }
     }
 
     private fun activateToggle(index: Int) {
-        val on = toggleState(index)
-        when (index) {
-            0 -> {
+        val id = currentToggleIds.getOrNull(index) ?: return
+        val on = toggleState(id)
+        when (id) {
+            "wifi" -> {
                 // Depuis Android 10, une application ne peut plus basculer
                 // le Wi-Fi elle-même : Android impose son panneau système.
                 try {
@@ -638,11 +740,79 @@ class HomeActivity : Activity() {
                     openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS)
                 }
             }
-            1 -> toggleBluetooth(on)
-            2 -> openSettings(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS)
-            else -> openSettings(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
+            "bluetooth" -> toggleBluetooth(on)
+            "airplane" ->
+                openSettings(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            "data" -> openSettings(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
+            "hotspot" -> openSettings(
+                "android.settings.WIFI_AP_SETTINGS",
+                "android.settings.TETHER_SETTINGS"
+            )
+            "torch" -> toggleTorch(on)
+            "gps" -> openSettings(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            "dnd" -> openSettings(
+                "android.settings.ZEN_MODE_SETTINGS",
+                android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
+            )
+            "rotation" -> openSettings(android.provider.Settings.ACTION_DISPLAY_SETTINGS)
+            "brightness" -> cycleBrightness()
         }
         handler.postDelayed({ refreshToggles(); updateFocusUi() }, 800)
+    }
+
+    /** Lampe torche via CameraManager, sans permission caméra. */
+    private fun toggleTorch(currentlyOn: Boolean) {
+        try {
+            val cm = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            val cameraId = cm?.cameraIdList?.firstOrNull { id ->
+                cm.getCameraCharacteristics(id).get(
+                    android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE
+                ) == true
+            }
+            if (cm == null || cameraId == null) {
+                Toast.makeText(
+                    this, "Pas de flash sur cet appareil", Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            if (!torchCallbackRegistered) {
+                torchCallbackRegistered = true
+                cm.registerTorchCallback(
+                    object : android.hardware.camera2.CameraManager.TorchCallback() {
+                        override fun onTorchModeChanged(id: String, enabled: Boolean) {
+                            torchOn = enabled
+                            handler.post { refreshToggles(); updateFocusUi() }
+                        }
+                    },
+                    handler
+                )
+            }
+            cm.setTorchMode(cameraId, !currentlyOn)
+            torchOn = !currentlyOn
+        } catch (_: Exception) {
+            Toast.makeText(this, "Torche indisponible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Luminosité du launcher : cycle 25/50/75/100 % puis Auto. */
+    private fun cycleBrightness() {
+        val steps = intArrayOf(64, 128, 191, 255, -1)
+        val current = prefs.brightness
+        val next = when {
+            current < 0 -> steps[0]
+            current < 96 -> steps[1]
+            current < 160 -> steps[2]
+            current < 224 -> steps[3]
+            else -> steps[4]
+        }
+        prefs.brightness = next
+        SymbianUi.applyBrightness(this, prefs)
+        Toast.makeText(
+            this,
+            if (next < 0) "Luminosité : Auto"
+            else "Luminosité : ${next * 100 / 255} %",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun toggleBluetooth(currentlyOn: Boolean) {
@@ -669,16 +839,22 @@ class HomeActivity : Activity() {
         }
     }
 
-    private fun openSettings(action: String) {
-        try {
-            startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
-        } catch (_: Exception) {
+    private fun openSettings(action: String, vararg fallbacks: String) {
+        for (candidate in listOf(action) + fallbacks +
+            android.provider.Settings.ACTION_SETTINGS) {
             try {
-                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+                startActivity(
+                    Intent(candidate).addFlags(
+                        Intent.FLAG_ACTIVITY_NO_HISTORY or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+                )
+                return
             } catch (_: Exception) {
-                Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
+                // Écran suivant.
             }
         }
+        Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
     }
 
     override fun onRequestPermissionsResult(
@@ -691,7 +867,7 @@ class HomeActivity : Activity() {
             grantResults.firstOrNull() ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            toggleBluetooth(toggleState(1))
+            toggleBluetooth(toggleState("bluetooth"))
         }
     }
 
@@ -907,7 +1083,7 @@ class HomeActivity : Activity() {
             SymbianUi.highlightRow(favoritesRow.getChildAt(i), selected)
         }
         toggleViews.forEachIndexed { i, view ->
-            val on = toggleState(i)
+            val on = toggleState(currentToggleIds.getOrNull(i) ?: "")
             val selected = zone == Zone.TOGGLES && i == toggleIndex
             when (SymbianUi.style) {
                 SymbianUi.Style.AERO, SymbianUi.Style.MAC -> {
@@ -922,10 +1098,18 @@ class HomeActivity : Activity() {
                         if (selected) Color.WHITE else Color.BLACK
                     )
                 }
-                SymbianUi.Style.FLAT -> {
+                SymbianUi.Style.FLAT, SymbianUi.Style.NATIVE -> {
                     view.background = SymbianUi.toggleDrawable(selected, on)
                     toggleLabels[i].setTextColor(
-                        if (selected) SymbianUi.BLUE_DARK else Color.WHITE
+                        if (selected) {
+                            if (SymbianUi.style == SymbianUi.Style.NATIVE) {
+                                0xFF111111.toInt()
+                            } else {
+                                SymbianUi.BLUE_DARK
+                            }
+                        } else {
+                            Color.WHITE
+                        }
                     )
                 }
             }
@@ -965,7 +1149,20 @@ class HomeActivity : Activity() {
         if (::screensaver.isInitialized && screensaver.visibility == View.VISIBLE) {
             screensaver.stop()
             screensaver.visibility = View.GONE
+            if (prefs.showCatMascot && ::catMascot.isInitialized) {
+                catMascot.visibility = View.VISIBLE
+                catMascot.start()
+                catMascot.react()
+            }
             return true
+        }
+        if (prefs.showCatMascot && ::catMascot.isInitialized &&
+            event.keyCode !in intArrayOf(
+                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER
+            )
+        ) {
+            catMascot.react()
         }
         // Touche maintenue : ne pas relancer l'action en rafale
         // (touches programmables, Menu, Appel, chiffres, média).

@@ -34,6 +34,7 @@ class SettingsActivity : Activity() {
     private lateinit var adapter: SettingsAdapter
     private var items: List<Item> = emptyList()
     private var selectedPos = 0
+    private var leavingForInternalScreen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +47,11 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        leavingForInternalScreen = false
+        if (SymbianUi.closeInternalScreens) {
+            finish()
+            return
+        }
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
@@ -53,6 +59,18 @@ class SettingsActivity : Activity() {
             return
         }
         rebuildItems()
+    }
+
+    // Touche Home ou écran système : fermer les réglages pour ne laisser
+    // que l'accueil dans la tâche, sinon le Keitai affiche « Another App
+    // is running. Display? » à l'appui sur Home. Le sélecteur interne
+    // (favoris, touches programmables) garde les réglages dessous.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!leavingForInternalScreen) {
+            SymbianUi.closeInternalScreens = true
+            finish()
+        }
     }
 
     private fun buildUi() {
@@ -142,6 +160,7 @@ class SettingsActivity : Activity() {
                 chooseSoftKeyCodes()
             },
             Item("Applications favorites", "${prefs.favorites().size} / 5") {
+                leavingForInternalScreen = true
                 startActivity(
                     Intent(this, AppPickerActivity::class.java)
                         .putExtra(AppPickerActivity.EXTRA_MODE, AppPickerActivity.MODE_FAVORITES)
@@ -167,8 +186,8 @@ class SettingsActivity : Activity() {
                     prefs.clock24 = it == "24 h"; rebuildItems()
                 }
             },
-            Item("Boutons Wi-Fi / Bluetooth / Avion / Data", yesNo(prefs.showToggles)) {
-                prefs.showToggles = !prefs.showToggles; rebuildItems()
+            Item("Boutons de raccourcis", toggleShortcutsLabel()) {
+                chooseToggleShortcuts()
             },
             Item("Afficher la météo", yesNo(prefs.showWeather)) {
                 prefs.showWeather = !prefs.showWeather; rebuildItems()
@@ -185,6 +204,9 @@ class SettingsActivity : Activity() {
             },
             Item("Indicateurs RAM / CPU / stockage", yesNo(prefs.showGauges)) {
                 prefs.showGauges = !prefs.showGauges; rebuildItems()
+            },
+            Item("Mascotte chat", yesNo(prefs.showCatMascot)) {
+                prefs.showCatMascot = !prefs.showCatMascot; rebuildItems()
             },
             Item("Raccourcis numériques 1-9", yesNo(prefs.numericShortcuts)) {
                 prefs.numericShortcuts = !prefs.numericShortcuts; rebuildItems()
@@ -211,6 +233,47 @@ class SettingsActivity : Activity() {
             if (items.isNotEmpty()) list.setSelection(selectedPos.coerceAtMost(items.size - 1))
             highlight()
         }
+    }
+
+    private fun toggleShortcutsLabel(): String {
+        val chosen = prefs.toggleShortcuts()
+        return if (!prefs.showToggles || chosen.isEmpty()) "Masqués"
+        else chosen.joinToString(", ") { Prefs.toggleLabel(it) }
+    }
+
+    /**
+     * Choix des boutons de raccourcis de l'accueil, cases à cocher
+     * navigables aux flèches et OK. Cinq maximum pour tenir sur la
+     * largeur du Keitai ; tout décocher masque la rangée.
+     */
+    private fun chooseToggleShortcuts() {
+        val catalog = Prefs.TOGGLE_CATALOG
+        val labels = catalog.map { it.second }.toTypedArray()
+        val checked = catalog.map { it.first in prefs.toggleShortcuts() }
+            .toBooleanArray()
+        var dialog: AlertDialog? = null
+        dialog = SymbianUi.alert(this)
+            .setTitle("Boutons de raccourcis (${Prefs.MAX_TOGGLES} max)")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+                if (isChecked && checked.count { it } > Prefs.MAX_TOGGLES) {
+                    checked[which] = false
+                    dialog?.listView?.setItemChecked(which, false)
+                    Toast.makeText(
+                        this,
+                        "${Prefs.MAX_TOGGLES} boutons maximum, décochez-en un d'abord",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .setPositiveButton("OK") { _, _ ->
+                prefs.setToggleShortcuts(
+                    catalog.filterIndexed { i, _ -> checked[i] }.map { it.first }
+                )
+                rebuildItems()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     private fun chooseWeatherCity() {
@@ -316,11 +379,12 @@ class SettingsActivity : Activity() {
         1 -> "Rétro Bureau"
         2 -> "Flat Design"
         3 -> "Aqua"
+        4 -> "Android natif"
         else -> "Frutiger Aero"
     }
 
     private fun chooseTheme() {
-        val labels = arrayOf("Frutiger Aero", "Rétro Bureau", "Flat Design", "Aqua")
+        val labels = arrayOf("Frutiger Aero", "Rétro Bureau", "Flat Design", "Aqua", "Android natif")
         SymbianUi.alert(this)
             .setTitle("Thème")
             .setSingleChoiceItems(labels, prefs.themeStyle) { dialog, which ->
@@ -462,6 +526,7 @@ class SettingsActivity : Activity() {
         ) { name ->
             val action = actions.first { it.first == name }.second
             if (action == "choose_app") {
+                leavingForInternalScreen = true
                 startActivity(
                     Intent(this, AppPickerActivity::class.java).putExtra(
                         AppPickerActivity.EXTRA_MODE,
@@ -653,10 +718,18 @@ class SettingsActivity : Activity() {
                     "pensé pour les Keitai Android 10 à clavier physique, sans écran tactile.\n\n" +
                     "RAM utilisée par le launcher : " + ramUsageMb() + " Mo\n" +
                     "CPU moyen du launcher depuis son démarrage : " +
-                    processCpuPercent() + " % d'un cœur"
+                    processCpuPercent() + " % d'un cœur\n" +
+                    "Jauge CPU : " + cpuGaugeLabel() +
+                    "\nSource CPU : " + SystemStats.cpuSource
             )
             .setPositiveButton("OK", null)
             .show()
+    }
+
+    /** Dernière mesure de la jauge CPU, pour le diagnostic. */
+    private fun cpuGaugeLabel(): String {
+        val percent = SystemStats.cpuPercent()
+        return if (percent >= 0) "$percent %" else "indisponible"
     }
 
     /** Temps CPU du processus rapporté à son temps de vie (1 cœur = 100 %). */

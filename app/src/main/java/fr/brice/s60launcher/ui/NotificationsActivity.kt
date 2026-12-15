@@ -70,6 +70,10 @@ class NotificationsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (SymbianUi.closeInternalScreens) {
+            finish()
+            return
+        }
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
@@ -84,6 +88,14 @@ class NotificationsActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(refresher)
+    }
+
+    // Touche Home ou ouverture d'une notification : fermer l'écran pour
+    // ne laisser que l'accueil dans la tâche (dialogue Keitai sinon).
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        SymbianUi.closeInternalScreens = true
+        finish()
     }
 
     private fun buildUi() {
