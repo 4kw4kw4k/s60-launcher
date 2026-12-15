@@ -22,7 +22,7 @@
 Les noms de marques éventuellement cités appartiennent à leurs propriétaires.
 S60 Launcher est un projet indépendant, sans affiliation avec Nokia,
 Microsoft, Apple ou Google. Les thèmes portent le nom de leur design
-(Frutiger Aero, Rétro Bureau, Flat Design, Aqua).
+(Frutiger Aero, Rétro Bureau, Flat Design, Aqua, Android natif).
 
 ## Licence du code du projet
 

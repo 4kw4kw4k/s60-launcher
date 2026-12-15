@@ -6,8 +6,9 @@ physique et sans écran tactile.
 
 - `minSdk 29` (Android 10), `targetSdk 34`
 - Package : `fr.brice.s60launcher`
+- Version actuelle : **1.7.18**
 
-## Fonctionnalités (v1.7.11)
+## Fonctionnalités (v1.7.18)
 
 - Écran d'accueil Symbian : barre d'état (réseau, notifications, batterie),
   heure 12/24 h, date, rangée de favoris façon Active Standby, panneau
@@ -19,6 +20,24 @@ physique et sans écran tactile.
   personnalisable (déplacer avant/après), dossiers (créer, renommer,
   supprimer), favoris, icône personnalisée par application, infos système.
   Options par appui long sur OK ou touche Menu.
+- Thèmes nommés par leur design : **Frutiger Aero**, **Rétro Bureau**,
+  **Flat Design**, **Aqua** et **Android natif** (nouveau), avec palette
+  dérivée du fond d'écran selon le thème.
+- Mascotte chat punk désactivable (Réglages S60 > Mascotte chat) : chat
+  anthropomorphe original en t-shirt punk qui se déplace librement sur
+  **8 axes** (horizontales, verticales et diagonales) sur l'accueil, avec
+  orientation cohérente (trois quarts en latéral/diagonale, de face en
+  descendant, de dos en remontant), puis enchaîne arrêt de face,
+  clignements, position assise, léchage de patte, étirement et sommeil.
+  Elle ne capte ni le focus ni les touches.
+- Boutons de raccourcis configurables (jusqu'à 5) parmi Wi-Fi, Bluetooth,
+  Avion, Data, **Partage de connexion**, Torche, GPS, Silence, Rotation et
+  Lumière.
+- Jauges système RAM / CPU / stockage : occupation CPU réelle mesurée
+  (source affichée dans À propos, avec replis selon ce qu'Android laisse
+  lire), pastilles de notifications rouges par application, météo
+  Open-Meteo, écran de veille horloge façon DVD, sliders Volume/Luminosité
+  dans les notifications.
 - Musique via MediaSession/MediaController : titre, artiste, album,
   pochette, progression, lecture/pause, piste précédente/suivante.
   Nécessite l'autorisation « Accès aux notifications » (demandée depuis
@@ -27,15 +46,23 @@ physique et sans écran tactile.
 - Fonds d'écran : rétro Nokia généré, couleur unie, ou image de la galerie
   avec cadrage remplir/ajuster/centrer, conservé après redémarrage,
   applicable aussi comme fond système.
-- Réglages complets au clavier : favoris (5 max), actions des touches
-  programmables (dont application au choix), colonnes, taille des icônes et
-  des textes, format d'heure, date, musique, raccourcis numériques,
-  définition comme launcher par défaut (RoleManager).
+- Réglages complets au clavier : fond et cadrage, pack d'icônes, touches
+  programmables apprises sur l'appareil, favoris (5 max), actions des
+  touches programmables (dont application au choix), colonnes, taille des
+  icônes et des textes, format d'heure, date, musique, raccourcis
+  numériques, notifications, définition comme launcher par défaut
+  (RoleManager).
+- Dialogue système au retour Home corrigé : la séquence Réglages → accueil
+  → menu → Home ne déclenche plus le message « Another App is running ».
+
+Voir `CHANGELOG.md` pour l'historique des versions.
 
 ## Installation
 
-1. Copier `S60-Launcher-1.7.11.apk` sur le téléphone et l'installer
+1. Copier `S60-Launcher-1.7.18.apk` sur le téléphone et l'installer
    (autoriser l'installation depuis cette source si Android le demande).
+   Les versions s'installent par-dessus la précédente sans perdre les
+   réglages.
 2. Appuyer sur la touche Accueil et choisir **S60 Launcher**, ou passer par
    Réglages Android > Applications > Applications par défaut > Accueil.
    Le réglage « Launcher par défaut » dans l'application fait la même chose.
@@ -59,25 +86,11 @@ Sans Gradle, avec JDK 17 + Android SDK 34 + kotlinc :
 Le script produit un APK signé avec une clé de débogage. Pour une diffusion
 publique, signer avec une clé de release personnelle.
 
-## Limites connues v1
-
-- Non testé sur matériel Keitai réel : les codes des touches
-  programmables varient selon les modèles. KEYCODE_SOFT_LEFT/RIGHT et F1/F2
-  sont gérés par défaut, et Réglages S60 > Codes des touches
-  programmables > Apprendre les touches… capture les codes réels de
-  l'appareil (keyCode, ou scanCode si le code est inconnu). Retour
-  d'expérience bienvenu avec le modèle exact et les codes affichés.
-- L'indicateur réseau est approximatif (type de connexion, pas la force du
-  signal cellulaire, pour éviter une permission supplémentaire).
-- Pas de recherche T9 dans le menu pour l'instant.
-
 ## État actuel
 
-Version 1.7.11, testée sur SHARP A207SH (Android 10, 1 Go de RAM, clavier
-physique). Thèmes Frutiger Aero, Rétro Bureau, Flat Design et Aqua, météo
-Open-Meteo, jauges système, pastilles de notifications par application,
-écran de veille horloge, boutons Wi-Fi/Bluetooth/Avion/Data, optimisation
-RAM et CPU. Voir `NOTICE.md` pour les attributions.
+Version 1.7.18, testée sur SHARP A207SH (Android 10, 1 Go de RAM, clavier
+physique). Optimisation RAM et CPU pour petit écran. Voir `NOTICE.md` pour
+les attributions.
 
 Note : la police pixel `app/src/main/assets/pixel.ttf` (binaire) n'est pas
 incluse dans ce dépôt ; le thème Rétro Bureau retombe sur la police système

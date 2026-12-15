@@ -5,3 +5,5 @@ build/
 *.keystore
 *.jks
 local.properties
+app/src/main/assets/pixel.ttf
+.github/workflows/
