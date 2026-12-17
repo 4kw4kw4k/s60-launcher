@@ -10,6 +10,9 @@
 - **Données météo : Open-Meteo** (https://open-meteo.com) — données sous
   licence **Creative Commons Attribution 4.0 International (CC BY 4.0)**
   (https://creativecommons.org/licenses/by/4.0/).
+- **Sprites de la mascotte chat** (`app/src/main/assets/cat_atlas.png`,
+  animations Walk/Run/Jump/Idle/Slide) : fournis par Brice pour ce
+  projet.
 - **Police pixel embarquée** (`app/src/main/assets/pixel.ttf`) : création
   originale pour ce projet.
 - **Aucune bibliothèque tierce** n'est embarquée : pas d'AndroidX, pas de

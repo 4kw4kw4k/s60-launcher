@@ -75,6 +75,8 @@ class HomeActivity : Activity() {
     private val gaugeViews = mutableMapOf<GaugeKind, GaugeView>()
     private val gaugeLabels = mutableMapOf<GaugeKind, TextView>()
     private val gaugeItems = mutableMapOf<GaugeKind, LinearLayout>()
+    private lateinit var catMascot: CatMascotView
+    private lateinit var softBar: LinearLayout
     private lateinit var musicPanel: LinearLayout
     private lateinit var musicArt: ImageView
     private lateinit var musicTitle: TextView
@@ -103,16 +105,8 @@ class HomeActivity : Activity() {
     private val dateFormat = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH)
     private var lastBadgeCounts: Map<String, Int> = emptyMap()
     private var cachedAllApps: List<AppEntry> = emptyList()
-    private var idleSeconds = 0
-    private lateinit var catMascot: CatMascotView
-    private lateinit var screensaver: BouncingClockView
     private val ticker = object : Runnable {
         override fun run() {
-            // Veille DVD affichée : rien à rafraîchir derrière.
-            if (screensaver.visibility == View.VISIBLE) {
-                handler.postDelayed(this, 1000L)
-                return
-            }
             tickCount++
             // Horloge sans secondes : seulement au changement de minute.
             val minute = (System.currentTimeMillis() / 60000L).toInt()
@@ -133,15 +127,6 @@ class HomeActivity : Activity() {
             // Musique : 2 s en lecture (progression), 10 s sinon.
             val musicEvery = if (currentMusic?.playing == true) 2 else 10
             if (prefs.showMusic && tickCount % musicEvery == 0) refreshMusic()
-            idleSeconds++
-            val delay = prefs.screensaverDelay
-            if (delay > 0 && idleSeconds >= delay &&
-                screensaver.visibility != View.VISIBLE
-            ) {
-                if (::catMascot.isInitialized) catMascot.stop()
-                screensaver.visibility = View.VISIBLE
-                screensaver.start()
-            }
             handler.postDelayed(this, 1000L)
         }
     }
@@ -183,15 +168,6 @@ class HomeActivity : Activity() {
         super.onNewIntent(intent)
         zone = Zone.FAVORITES
         favIndex = 0
-        idleSeconds = 0
-        // Touche Accueil pendant la veille DVD : revenir à l'accueil,
-        // pas rester sur l'horloge rebondissante.
-        if (::screensaver.isInitialized &&
-            screensaver.visibility == View.VISIBLE
-        ) {
-            screensaver.stop()
-            screensaver.visibility = View.GONE
-        }
         refreshAll()
     }
 
@@ -215,11 +191,6 @@ class HomeActivity : Activity() {
         super.onPause()
         handler.removeCallbacks(ticker)
         if (::catMascot.isInitialized) catMascot.stop()
-        if (::screensaver.isInitialized) {
-            screensaver.stop()
-            screensaver.visibility = View.GONE
-        }
-        idleSeconds = 0
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
     }
 
@@ -430,14 +401,14 @@ class HomeActivity : Activity() {
 
 
         // Barre des touches programmables
-        val softBar = LinearLayout(this).apply {
+        softBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        leftSoftText = SymbianUi.text(this, "Menu", 14f, bold = true)
+        leftSoftText = SymbianUi.text(this, "App", 14f, bold = true)
         centerHintText = SymbianUi.text(this, "OK", 11f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -450,16 +421,13 @@ class HomeActivity : Activity() {
         softBar.addView(rightSoftText, LinearLayout.LayoutParams(0, -2, 1f))
         column.addView(softBar)
 
+        // Mascotte chat (sprites fournis par Brice) : superposition
+        // transparente, aucun focus ni touche captés.
         catMascot = CatMascotView(this).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
         root.addView(catMascot)
 
-        screensaver = BouncingClockView(this).apply {
-            visibility = View.GONE
-            layoutParams = android.widget.FrameLayout.LayoutParams(-1, -1)
-        }
-        root.addView(screensaver)
 
         setContentView(root)
     }
@@ -468,14 +436,17 @@ class HomeActivity : Activity() {
         SymbianUi.applyWallpaper(this, prefs, wallpaper)
         dateText.visibility = if (prefs.showDate) View.VISIBLE else View.GONE
         musicPanel.visibility = if (prefs.showMusic) View.VISIBLE else View.GONE
-        gaugesRow.visibility = if (prefs.showGauges) View.VISIBLE else View.GONE
-        if (prefs.showCatMascot && screensaver.visibility != View.VISIBLE) {
-            catMascot.visibility = View.VISIBLE
-            catMascot.start()
-        } else {
-            catMascot.stop()
-            catMascot.visibility = View.GONE
+        catMascot.visibility = if (prefs.showMascot) View.VISIBLE else View.GONE
+        if (prefs.showMascot) catMascot.start() else catMascot.stop()
+        // Zone libre du chat : sous les raccourcis, au-dessus du
+        // lecteur de musique (ou de la barre des touches s'il est masqué).
+        catMascot.post {
+            val top = togglesRow.bottom
+            val bottom = if (prefs.showMusic && musicPanel.top > top) musicPanel.top
+                else softBar.top
+            catMascot.setFreeZone(top, bottom)
         }
+        gaugesRow.visibility = if (prefs.showGauges) View.VISIBLE else View.GONE
         if (currentToggleIds != prefs.toggleShortcuts()) rebuildToggles()
         togglesRow.visibility =
             if (prefs.showToggles && currentToggleIds.isNotEmpty()) View.VISIBLE
@@ -1145,25 +1116,7 @@ class HomeActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
-        idleSeconds = 0
-        if (::screensaver.isInitialized && screensaver.visibility == View.VISIBLE) {
-            screensaver.stop()
-            screensaver.visibility = View.GONE
-            if (prefs.showCatMascot && ::catMascot.isInitialized) {
-                catMascot.visibility = View.VISIBLE
-                catMascot.start()
-                catMascot.react()
-            }
-            return true
-        }
-        if (prefs.showCatMascot && ::catMascot.isInitialized &&
-            event.keyCode !in intArrayOf(
-                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
-                KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER
-            )
-        ) {
-            catMascot.react()
-        }
+        if (::catMascot.isInitialized && prefs.showMascot) catMascot.onNavigate()
         // Touche maintenue : ne pas relancer l'action en rafale
         // (touches programmables, Menu, Appel, chiffres, média).
         // Les flèches et le volume gardent leur répétition.

@@ -35,6 +35,7 @@ class SettingsActivity : Activity() {
     private var items: List<Item> = emptyList()
     private var selectedPos = 0
     private var leavingForInternalScreen = false
+    private var pendingSystemWallpaper = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,8 +64,12 @@ class SettingsActivity : Activity() {
 
     // Touche Home ou écran système : fermer les réglages pour ne laisser
     // que l'accueil dans la tâche, sinon le Keitai affiche « Another App
-    // is running. Display? » à l'appui sur Home. Le sélecteur interne
-    // (favoris, touches programmables) garde les réglages dessous.
+    // is running. Display? » à l'appui sur Home. En revanche, un écran
+    // dont on attend un résultat (sélecteur interne, Datafolder/galerie,
+    // permission, rôle Home) doit garder les réglages dessous : Android
+    // appelle aussi onUserLeaveHint() au lancement de ces écrans, et
+    // finish() ici perdait définitivement l'image choisie dans
+    // Datafolder avant même son retour.
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (!leavingForInternalScreen) {
@@ -199,14 +204,14 @@ class SettingsActivity : Activity() {
             Item("Afficher la date", yesNo(prefs.showDate)) {
                 prefs.showDate = !prefs.showDate; rebuildItems()
             },
+            Item("Mascotte chat", yesNo(prefs.showMascot)) {
+                prefs.showMascot = !prefs.showMascot; rebuildItems()
+            },
             Item("Afficher la musique", yesNo(prefs.showMusic)) {
                 prefs.showMusic = !prefs.showMusic; rebuildItems()
             },
             Item("Indicateurs RAM / CPU / stockage", yesNo(prefs.showGauges)) {
                 prefs.showGauges = !prefs.showGauges; rebuildItems()
-            },
-            Item("Mascotte chat", yesNo(prefs.showCatMascot)) {
-                prefs.showCatMascot = !prefs.showCatMascot; rebuildItems()
             },
             Item("Raccourcis numériques 1-9", yesNo(prefs.numericShortcuts)) {
                 prefs.numericShortcuts = !prefs.numericShortcuts; rebuildItems()
@@ -224,7 +229,6 @@ class SettingsActivity : Activity() {
             Item("Launcher par défaut", "Définir…") { requestHomeRole() },
             Item("Aide : touches physiques", "") { showHelp() },
             Item("À propos", "S60 Launcher " + appVersion()) { showAbout() },
-            Item("Écran de veille", screensaverLabel()) { chooseScreensaver() },
             Item("Licences open source", "Technologies et attributions") { showLicenses() }
         )
         adapter.notifyDataSetChanged()
@@ -389,7 +393,10 @@ class SettingsActivity : Activity() {
             .setTitle("Thème")
             .setSingleChoiceItems(labels, prefs.themeStyle) { dialog, which ->
                 prefs.themeStyle = which
-                if (which == 1 || which == 3) prefs.wallpaperMode = "retro"
+                // Un thème ne remplace jamais le fond choisi par
+                // l'utilisateur : image personnalisée, couleur unie ou
+                // fond système restent prioritaires quel que soit le
+                // thème.
                 dialog.dismiss()
                 SymbianUi.refreshTheme(this, prefs)
                 recreate()
@@ -400,6 +407,7 @@ class SettingsActivity : Activity() {
     private fun wallpaperModeLabel(): String = when (prefs.wallpaperMode) {
         "solid" -> "Couleur unie"
         "image" -> "Image de la galerie"
+        "system" -> "Fond du système"
         else -> "Rétro du thème"
     }
 
@@ -436,13 +444,17 @@ class SettingsActivity : Activity() {
     private fun chooseWallpaper() {
         chooseFrom(
             "Fond d'écran",
-            listOf("Rétro Nokia", "Couleur unie…", "Image de la galerie…")
+            listOf(
+                "Rétro du thème", "Couleur unie…",
+                "Image de la galerie…", "Fond du système"
+            )
         ) { choice ->
             when (choice) {
-                "Rétro Nokia" -> {
+                "Rétro du thème" -> {
                     prefs.wallpaperMode = "retro"; rebuildItems()
                 }
                 "Couleur unie…" -> chooseWallpaperColor()
+                "Fond du système" -> chooseSystemWallpaper()
                 else -> pickWallpaperImage()
             }
         }
@@ -476,6 +488,9 @@ class SettingsActivity : Activity() {
     }
 
     private fun pickWallpaperImage() {
+        // Garder les réglages en vie pendant Datafolder/la galerie,
+        // sinon onUserLeaveHint() les ferme et le résultat est perdu.
+        leavingForInternalScreen = true
         if (!ImagePicker.hasPermission(this)) {
             // Datafolder ne transmet pas de droit de lecture avec son
             // résultat : sans cette permission, Android refuse l'image.
@@ -483,8 +498,35 @@ class SettingsActivity : Activity() {
             return
         }
         if (!ImagePicker.launch(this, REQUEST_WALLPAPER)) {
+            leavingForInternalScreen = false
             Toast.makeText(this, "Aucune galerie disponible", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun chooseSystemWallpaper() {
+        if (!ImagePicker.hasPermission(this)) {
+            // Sans lecture des images, Android ne donne que le fond
+            // système par défaut, pas celui choisi dans Datafolder.
+            pendingSystemWallpaper = true
+            leavingForInternalScreen = true
+            ImagePicker.requestPermission(this)
+            return
+        }
+        applySystemWallpaperMode()
+    }
+
+    private fun applySystemWallpaperMode() {
+        if (SymbianUi.systemWallpaperDrawable(this) == null) {
+            Toast.makeText(
+                this, "Fond système illisible, fond précédent conservé",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        prefs.wallpaperMode = "system"
+        SymbianUi.invalidateWallpaperCache()
+        rebuildItems()
+        Toast.makeText(this, "Fond du système appliqué", Toast.LENGTH_SHORT).show()
     }
 
     private fun chooseIconPack() {
@@ -510,7 +552,7 @@ class SettingsActivity : Activity() {
 
     private fun chooseSoftkeyAction(left: Boolean) {
         val actions = listOf(
-            "Menu" to Prefs.ACTION_MENU,
+            "App" to Prefs.ACTION_MENU,
             "Contacts" to Prefs.ACTION_CONTACTS,
             "Réglages" to Prefs.ACTION_SETTINGS,
             "Téléphone" to Prefs.ACTION_PHONE,
@@ -660,6 +702,7 @@ class SettingsActivity : Activity() {
                 if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
                     Toast.makeText(this, "S60 Launcher est déjà le launcher par défaut", Toast.LENGTH_LONG).show()
                 } else {
+                    leavingForInternalScreen = true
                     @Suppress("DEPRECATION")
                     startActivityForResult(
                         roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME),
@@ -690,10 +733,10 @@ class SettingsActivity : Activity() {
                 • Flèches gauche/droite : favoris
                 • Flèche bas : panneau musical, puis gauche/droite = piste précédente/suivante, OK = lecture/pause
                 • Touches programmables (ou F1/F2) : actions configurées
-                • Touche Menu : menu des applications
+                • Touche Menu : App
                 • 1 à 5 : lancer un favori
 
-                Menu des applications
+                App
                 • Flèches : naviguer, OK : ouvrir
                 • OK maintenu ou touche Menu : options (favoris, dossiers, ordre, icône)
                 • 1 à 9 : lancer directement
@@ -754,29 +797,6 @@ class SettingsActivity : Activity() {
         -1L
     }
 
-    private fun screensaverLabel(): String = when (prefs.screensaverDelay) {
-        0 -> "Jamais"
-        30 -> "Après 30 s"
-        120 -> "Après 2 min"
-        300 -> "Après 5 min"
-        else -> "Après 1 min"
-    }
-
-    private fun chooseScreensaver() {
-        val labels = arrayOf("Jamais", "Après 30 s", "Après 1 min", "Après 2 min", "Après 5 min")
-        val values = intArrayOf(0, 30, 60, 120, 300)
-        val current = values.indexOf(prefs.screensaverDelay).coerceAtLeast(0)
-        SymbianUi.alert(this)
-            .setTitle("Écran de veille horloge")
-            .setSingleChoiceItems(labels, current) { dialog, which ->
-                prefs.screensaverDelay = values[which]
-                dialog.dismiss()
-                rebuildItems()
-            }
-            .setNegativeButton("Retour", null)
-            .show()
-    }
-
     private fun showLicenses() {
         val text = android.widget.TextView(this).apply {
             text = LICENSES_TEXT
@@ -814,8 +834,14 @@ class SettingsActivity : Activity() {
             if (grantResults.firstOrNull() ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
             ) {
-                pickWallpaperImage()
+                if (pendingSystemWallpaper) {
+                    pendingSystemWallpaper = false
+                    applySystemWallpaperMode()
+                } else {
+                    pickWallpaperImage()
+                }
             } else {
+                pendingSystemWallpaper = false
                 Toast.makeText(
                     this,
                     "Permission refusée : impossible de lire l'image choisie",
@@ -828,12 +854,17 @@ class SettingsActivity : Activity() {
     @Deprecated("startActivityForResult reste le plus simple sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_WALLPAPER && resultCode == RESULT_OK) {
+        if (requestCode == REQUEST_WALLPAPER) {
+            // Certaines galeries Keitai renvoient l'URI avec un code
+            // différent de RESULT_OK : si une image est bien présente,
+            // on l'importe. Une annulation sans image reste silencieuse.
             val uri = ImageImport.extractUri(data)
             if (uri == null) {
-                Toast.makeText(
-                    this, "Aucune image reçue de la galerie", Toast.LENGTH_LONG
-                ).show()
+                if (resultCode == RESULT_OK) {
+                    Toast.makeText(
+                        this, "Aucune image reçue de la galerie", Toast.LENGTH_LONG
+                    ).show()
+                }
                 return
             }
             val file = SymbianUi.wallpaperFile(this)
@@ -844,8 +875,18 @@ class SettingsActivity : Activity() {
                 ).show()
                 return
             }
+            if (SymbianUi.decodeSampled(file, 960) == null) {
+                Toast.makeText(
+                    this, "Image illisible, fond précédent conservé",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            }
             prefs.wallpaperMode = "image"
+            SymbianUi.invalidateWallpaperCache()
+            SymbianUi.refreshTheme(this, prefs)
             rebuildItems()
+            Toast.makeText(this, "Fond d'écran appliqué", Toast.LENGTH_SHORT).show()
             SymbianUi.alert(this)
                 .setTitle("Fond d'écran")
                 .setMessage("Appliquer aussi cette image comme fond d'écran du système ?")
@@ -919,7 +960,7 @@ class SettingsActivity : Activity() {
                     maxLines = 1
                 })
                 addView(
-                    SymbianUi.text(this@SettingsActivity, "", 13f, SymbianUi.BLUE_LIGHT, gravity = Gravity.END)
+                    SymbianUi.text(this@SettingsActivity, "", 13f, SymbianUi.TEXT_DIM, gravity = Gravity.END)
                         .apply { maxLines = 1 }
                 )
             }
@@ -935,7 +976,7 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQUEST_WALLPAPER = 41
         private const val REQUEST_LOCATION = 44
-        private const val MAX_WALLPAPER_BYTES = 12L * 1024 * 1024
+        private const val MAX_WALLPAPER_BYTES = 32L * 1024 * 1024
         private const val REQUEST_HOME_ROLE = 43
     }
 }
@@ -957,6 +998,10 @@ private const val LICENSES_TEXT = """Technologies utilisées
   Données sous licence Creative Commons Attribution 4.0
   International (CC BY 4.0)
   https://creativecommons.org/licenses/by/4.0/
+
+• Sprites de la mascotte chat (marche, course,
+  saut, repos, glissade) : fournis par Brice
+  pour ce projet.
 
 • Police pixel embarquée : création originale pour
   S60 Launcher, librement réutilisable avec le projet.

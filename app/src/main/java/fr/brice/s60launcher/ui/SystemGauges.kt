@@ -65,7 +65,10 @@ class GaugeView(context: Context, private val kind: GaugeKind) : View(context) {
         arcPaint.strokeWidth = stroke
         val lightTheme = SymbianUi.style == SymbianUi.Style.WIN95 ||
             SymbianUi.style == SymbianUi.Style.MAC
-        trackPaint.color = if (lightTheme) 0xFF8A8A8A.toInt() else 0x66FFFFFF
+        trackPaint.color = when {
+            lightTheme -> 0xFF8A8A8A.toInt()
+            else -> 0x66FFFFFF
+        }
         iconPaint.color = SymbianUi.TEXT
         fillPaint.color = SymbianUi.TEXT
         canvas.drawArc(rect, 0f, 360f, false, trackPaint)

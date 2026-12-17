@@ -546,7 +546,7 @@ class NotificationsActivity : Activity() {
                     }
                 )
                 texts.addView(
-                    SymbianUi.text(this@NotificationsActivity, "", 11f, SymbianUi.BLUE_LIGHT).apply {
+                    SymbianUi.text(this@NotificationsActivity, "", 11f, SymbianUi.TEXT_DIM).apply {
                         maxLines = 1
                     }
                 )

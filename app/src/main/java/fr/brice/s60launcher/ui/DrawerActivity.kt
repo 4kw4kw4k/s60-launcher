@@ -144,7 +144,7 @@ class DrawerActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleText = SymbianUi.text(this, "Menu", 16f, bold = true)
+        titleText = SymbianUi.text(this, "App", 16f, bold = true)
         titleBar.addView(titleText)
         column.addView(titleBar)
 
@@ -212,7 +212,7 @@ class DrawerActivity : Activity() {
         val folderMap = prefs.folderMap()
         val folders = prefs.folders()
         entries = if (folderId == null) {
-            titleText.text = "Menu"
+            titleText.text = "App"
             val folderEntries = folders.map { folder ->
                 Entry.FolderEntry(folder, allApps.count { folderMap[it.component] == folder.id })
             }
@@ -437,11 +437,16 @@ class DrawerActivity : Activity() {
 
     private fun pickCustomIcon(app: AppEntry) {
         pendingIconComponent = app.component
+        // Même piège que le fond d'écran : sans ce drapeau,
+        // onUserLeaveHint() ferme le menu au lancement de Datafolder
+        // et l'icône choisie n'est jamais reçue.
+        leavingForInternalScreen = true
         if (!ImagePicker.hasPermission(this)) {
             ImagePicker.requestPermission(this)
             return
         }
         if (!ImagePicker.launch(this, REQUEST_CUSTOM_ICON)) {
+            leavingForInternalScreen = false
             Toast.makeText(this, "Aucune galerie disponible", Toast.LENGTH_SHORT).show()
         }
     }
@@ -472,7 +477,7 @@ class DrawerActivity : Activity() {
     @Deprecated("startActivityForResult reste le plus simple sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_CUSTOM_ICON || resultCode != RESULT_OK) return
+        if (requestCode != REQUEST_CUSTOM_ICON) return
         val uri = ImageImport.extractUri(data) ?: return
         val component = pendingIconComponent ?: return
         val dir = File(filesDir, "custom_icons").apply { mkdirs() }

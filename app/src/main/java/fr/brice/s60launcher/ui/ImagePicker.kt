@@ -60,12 +60,23 @@ object ImagePicker {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
         },
+        Intent(
+            Intent.ACTION_PICK,
+            android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        ).apply { type = "image/*" },
         Intent(Intent.ACTION_PICK).apply { type = "image/*" },
         Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
         }
-    )
+    ).onEach { intent ->
+        // Le sélecteur est demandé par l'utilisateur : il ne doit pas
+        // être traité comme un départ vers Home par onUserLeaveHint().
+        intent.addFlags(
+            Intent.FLAG_ACTIVITY_NO_USER_ACTION or
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+    }
 
     private fun candidatePackages(activity: Activity): List<String> {
         val pm = activity.packageManager
@@ -123,17 +134,40 @@ object ImageImport {
         data.data?.let { return it }
         try {
             val clip = data.clipData
-            if (clip != null && clip.itemCount > 0) {
-                clip.getItemAt(0)?.uri?.let { return it }
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    val item = clip.getItemAt(i) ?: continue
+                    item.uri?.let { return it }
+                    item.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                        ?.let { return android.net.Uri.parse(it) }
+                }
             }
         } catch (_: Exception) {
         }
-        @Suppress("DEPRECATION")
-        return try {
-            data.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+        // Variantes rencontrées chez les galeries constructeur : URI ou
+        // chemin brut dans les extras, sous des clés non standard.
+        try {
+            val extras = data.extras
+            if (extras != null) {
+                for (key in extras.keySet()) {
+                    @Suppress("DEPRECATION")
+                    when (val value = extras.get(key)) {
+                        is android.net.Uri -> return value
+                        is String -> {
+                            val text = value.trim()
+                            if (text.startsWith("content://") ||
+                                text.startsWith("file://") ||
+                                text.startsWith("/")
+                            ) return android.net.Uri.parse(text)
+                        }
+                    }
+                }
+            }
         } catch (_: Exception) {
-            null
         }
+        data.dataString?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { return android.net.Uri.parse(it) }
+        return null
     }
 
     fun copyToFile(
@@ -156,7 +190,7 @@ object ImageImport {
                 }
                 if (!ok) {
                     tmp.delete()
-                    return "image trop volumineuse"
+                    return "image trop volumineuse (32 Mio maximum)"
                 }
                 if (tmp.length() == 0L) {
                     lastError = java.io.IOException("fichier vide")
@@ -166,24 +200,53 @@ object ImageImport {
                     .apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(tmp.absolutePath, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    // La première voie a pu livrer autre chose que
+                    // l'image (vignette, page d'erreur…) : essayer les
+                    // autres voies avant d'abandonner.
+                    lastError = java.io.IOException("format d'image non reconnu")
                     tmp.delete()
-                    return "format d'image non reconnu"
+                    continue
                 }
                 if (bounds.outWidth > 65535 || bounds.outHeight > 65535) {
                     tmp.delete()
                     return "image trop grande"
                 }
+                // Décodage réel en miniature : un en-tête valide mais
+                // des données tronquées ne doivent pas remplacer le
+                // fond précédent par un fond illisible.
+                var sample = 1
+                while (bounds.outWidth / sample > 256 ||
+                    bounds.outHeight / sample > 256
+                ) sample *= 2
+                val probe = android.graphics.BitmapFactory.decodeFile(
+                    tmp.absolutePath,
+                    android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig =
+                            android.graphics.Bitmap.Config.RGB_565
+                    }
+                )
+                if (probe == null) {
+                    lastError = java.io.IOException("image illisible ou tronquée")
+                    tmp.delete()
+                    continue
+                }
+                probe.recycle()
                 if (!tmp.renameTo(dest)) {
                     tmp.copyTo(dest, overwrite = true)
                     tmp.delete()
                 }
+                // Horodatage explicite : la clé de cache du fond change
+                // à coup sûr, même à taille identique.
+                dest.setLastModified(System.currentTimeMillis())
                 return null
             } catch (e: Exception) {
                 lastError = e
             }
         }
         tmp.delete()
-        return lastError?.javaClass?.simpleName ?: "lecture impossible"
+        return lastError?.message ?: lastError?.javaClass?.simpleName
+            ?: "lecture impossible"
     }
 
     private fun openStrategies(

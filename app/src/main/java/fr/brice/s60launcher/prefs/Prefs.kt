@@ -19,6 +19,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("showDate", true)
         set(v) = sp.edit().putBoolean("showDate", v).apply()
 
+    var showMascot: Boolean
+        get() = sp.getBoolean("showMascot", true)
+        set(v) = sp.edit().putBoolean("showMascot", v).apply()
+
     var showMusic: Boolean
         get() = sp.getBoolean("showMusic", true)
         set(v) = sp.edit().putBoolean("showMusic", v).apply()
@@ -28,17 +32,12 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("showGauges", true)
         set(v) = sp.edit().putBoolean("showGauges", v).apply()
 
-    /** Mascotte chat sur l'accueil, discrète et activée par défaut. */
-    var showCatMascot: Boolean
-        get() = sp.getBoolean("showCatMascot", true)
-        set(v) = sp.edit().putBoolean("showCatMascot", v).apply()
 
     var phonePermissionAsked: Boolean
         get() = sp.getBoolean("phonePermissionAsked", false)
         set(v) = sp.edit().putBoolean("phonePermissionAsked", v).apply()
 
     /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif. */
-    /** Délai d'écran de veille en secondes, 0 = jamais. */
     /** Luminosité du launcher 10-255, -1 = suivre le système. */
     var brightness: Int
         get() = sp.getInt("brightness", -1).let {
@@ -47,14 +46,18 @@ class Prefs(context: Context) {
         set(v) = sp.edit()
             .putInt("brightness", if (v < 0) -1 else v.coerceIn(10, 255)).apply()
 
-    var screensaverDelay: Int
-        get() = sp.getInt("screensaverDelay", 60).let {
-            if (it in intArrayOf(0, 30, 60, 120, 300)) it else 60
-        }
-        set(v) = sp.edit().putInt("screensaverDelay", v).apply()
-
     var themeStyle: Int
-        get() = sp.getInt("themeStyle", 0).coerceIn(0, 4)
+        get() {
+            val stored = sp.getInt("themeStyle", 0)
+            // Migration v1.7.23 : l'ancien thème retiré (5) a été
+            // retiré ; basculer proprement sur Frutiger Aero (0) en
+            // conservant tous les autres réglages et le fond image.
+            if (stored !in 0..4) {
+                sp.edit().putInt("themeStyle", 0).apply()
+                return 0
+            }
+            return stored
+        }
         set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 4)).apply()
 
     var showToggles: Boolean
@@ -205,10 +208,11 @@ class Prefs(context: Context) {
         return scanCode == 0 || event.scanCode == 0 || event.scanCode == scanCode
     }
 
-    /** "retro", "solid" ou "image" */
+    /** "retro", "solid", "image" ou "system". Écriture synchrone :
+     *  le choix doit survivre à un redémarrage immédiat du launcher. */
     var wallpaperMode: String
         get() = sp.getString("wallpaperMode", "retro") ?: "retro"
-        set(v) = sp.edit().putString("wallpaperMode", v).apply()
+        set(v) { sp.edit().putString("wallpaperMode", v).commit() }
 
     /** "fill", "fit" ou "center" */
     var wallpaperFit: String
@@ -382,7 +386,7 @@ class Prefs(context: Context) {
         )
 
         fun actionLabel(action: String): String = when {
-            action == ACTION_MENU -> "Menu"
+            action == ACTION_MENU -> "App"
             action == ACTION_CONTACTS -> "Contacts"
             action == ACTION_SETTINGS -> "Réglages"
             action == ACTION_PHONE -> "Téléphone"
@@ -391,7 +395,7 @@ class Prefs(context: Context) {
             action == ACTION_MUSIC -> "Musique"
             action == ACTION_NOTIFICATIONS -> "Notifications"
             action.startsWith(ACTION_APP_PREFIX) -> "Application"
-            else -> "Menu"
+            else -> "App"
         }
     }
 }

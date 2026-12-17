@@ -1,19 +1,23 @@
 package fr.brice.s60launcher.ui
 
+import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.media.ExifInterface
 import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
@@ -79,6 +83,7 @@ object SymbianUi {
         val baseColor = when (prefs.wallpaperMode) {
             "solid" -> prefs.wallpaperColor
             "image" -> dominantImageColor(context)
+            "system" -> dominantSystemColor(context)
             else -> 0xFF0E3A66.toInt()
         }
         val newStyle = when (prefs.themeStyle) {
@@ -210,6 +215,74 @@ object SymbianUi {
         return color
     }
 
+    /** Force le redécodage du fond personnalisé/systeme au prochain
+     *  affichage, même si taille et horodatage n'ont pas changé. */
+    fun invalidateWallpaperCache() {
+        wallpaperCache = null
+        wallpaperCacheKey = null
+        imageColorCacheKey = null
+        systemWallpaperCacheKey = null
+    }
+
+    private var systemWallpaperCacheKey: String? = null
+    private var systemWallpaperCache: Drawable? = null
+
+    /** Fond d'écran du système, tel que choisi par exemple dans
+     *  Datafolder. Null si illisible ou permission absente. */
+    fun systemWallpaperDrawable(context: Context): Drawable? {
+        return try {
+            val manager = WallpaperManager.getInstance(context)
+            val id = try {
+                manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+            } catch (_: Exception) {
+                -1
+            }
+            val key = "system/$id"
+            if (key == systemWallpaperCacheKey) {
+                systemWallpaperCache
+            } else {
+                @Suppress("DEPRECATION")
+                val drawable = manager.drawable
+                systemWallpaperCache = drawable
+                systemWallpaperCacheKey = key
+                drawable
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun dominantSystemColor(context: Context): Int {
+        val drawable = systemWallpaperDrawable(context) as? BitmapDrawable
+            ?: return 0xFF0E3A66.toInt()
+        val bmp = drawable.bitmap ?: return 0xFF0E3A66.toInt()
+        if (bmp.width <= 0 || bmp.height <= 0) return 0xFF0E3A66.toInt()
+        var r = 0.0; var g = 0.0; var b = 0.0; var weight = 0.0
+        val stepX = (bmp.width / 32).coerceAtLeast(1)
+        val stepY = (bmp.height / 32).coerceAtLeast(1)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                val pixel = bmp.getPixel(x, y)
+                val hsv = FloatArray(3)
+                Color.colorToHSV(pixel, hsv)
+                val w = 0.2 + hsv[1] * (1.0 - kotlin.math.abs(hsv[2] - 0.5f))
+                r += Color.red(pixel) * w
+                g += Color.green(pixel) * w
+                b += Color.blue(pixel) * w
+                weight += w
+                x += stepX
+            }
+            y += stepY
+        }
+        return if (weight > 0) {
+            Color.rgb((r / weight).toInt(), (g / weight).toInt(), (b / weight).toInt())
+        } else {
+            0xFF0E3A66.toInt()
+        }
+    }
+
     fun currentThemeBase(): Int? = themeBase
 
     /** Fond des écrans secondaires, assorti au thème. */
@@ -243,17 +316,16 @@ object SymbianUi {
     }
 
     /** Fenêtre d'options assortie au thème courant. */
-    fun alert(context: Context): android.app.AlertDialog.Builder =
-        android.app.AlertDialog.Builder(
-            context,
-            when (style) {
-                Style.WIN95 -> R.style.DialogRetro
-                Style.MAC -> R.style.DialogAqua
-                Style.FLAT -> R.style.DialogFlat
-                Style.NATIVE -> R.style.DialogNative
-                Style.AERO -> R.style.DialogAero
-            }
-        )
+    fun alert(context: Context): android.app.AlertDialog.Builder {
+        val theme = when (style) {
+            Style.WIN95 -> R.style.DialogRetro
+            Style.MAC -> R.style.DialogAqua
+            Style.FLAT -> R.style.DialogFlat
+            Style.NATIVE -> R.style.DialogNative
+            Style.AERO -> R.style.DialogAero
+        }
+        return android.app.AlertDialog.Builder(context, theme)
+    }
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -296,7 +368,12 @@ object SymbianUi {
             pixelTypeface(context)
         } else {
             Typeface.create(
-                "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL
+                "sans-serif",
+                if (bold) {
+                    Typeface.BOLD
+                } else {
+                    Typeface.NORMAL
+                }
             )
         }
         if (style == Style.WIN95) {
@@ -563,7 +640,10 @@ object SymbianUi {
             paint.shader = null
             if (!mac) {
                 // Point coloré au centre du bouton + libellé ON/OFF
-                paint.color = if (on) 0xFF0E7A28.toInt() else 0xFF3E5A73.toInt()
+                paint.color = when {
+                    on -> 0xFF0E7A28.toInt()
+                    else -> 0xFF3E5A73.toInt()
+                }
                 canvas.drawCircle(knobX, knobY, knobR * 0.38f, paint)
                 paint.color = Color.WHITE
                 paint.textSize = b.height() * 0.44f
@@ -578,7 +658,10 @@ object SymbianUi {
             }
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = if (selected) 5f else 2.5f
-            paint.color = if (selected) Color.WHITE else 0xAA10222E.toInt()
+            paint.color = when {
+                selected -> Color.WHITE
+                else -> 0xAA10222E.toInt()
+            }
             canvas.drawRoundRect(
                 b.left + 2f, b.top + 2f, b.right - 2f, b.bottom - 2f,
                 radius, radius, paint
@@ -595,9 +678,29 @@ object SymbianUi {
 
     fun wallpaperFile(context: Context): File = File(context.filesDir, "wallpaper.img")
 
-    /** Applique le fond choisi (rétro généré, couleur unie ou image de la galerie). */
+    /**
+     * Applique le fond choisi. L'image personnalisée, la couleur unie
+     * et le fond du système sont toujours prioritaires sur le fond
+     * rétro généré du thème : le thème ne fournit un
+     * fond que dans le mode "retro".
+     */
     fun applyWallpaper(context: Context, prefs: Prefs, imageView: ImageView) {
         when (prefs.wallpaperMode) {
+            "system" -> {
+                val drawable = systemWallpaperDrawable(context)
+                if (drawable != null) {
+                    imageView.setBackgroundColor(BLUE_DARK)
+                    imageView.scaleType = when (prefs.wallpaperFit) {
+                        "fit" -> ImageView.ScaleType.FIT_CENTER
+                        "center" -> ImageView.ScaleType.CENTER
+                        else -> ImageView.ScaleType.CENTER_CROP
+                    }
+                    imageView.setImageDrawable(drawable)
+                } else {
+                    imageView.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imageView.setImageBitmap(retroWallpaper(480, 800))
+                }
+            }
             "solid" -> {
                 imageView.setImageDrawable(null)
                 imageView.setBackgroundColor(prefs.wallpaperColor)
@@ -612,8 +715,13 @@ object SymbianUi {
                     // Pas de recycle() de l'ancien fond : un autre écran
                     // peut encore l'afficher (crash au dessin sinon).
                     else -> decodeSampled(file, 960).also {
-                        wallpaperCache = it
-                        wallpaperCacheKey = key
+                        // Ne pas mettre un échec en cache : si le
+                        // fichier est réparé ou remplacé, le prochain
+                        // affichage doit réessayer.
+                        if (it != null) {
+                            wallpaperCache = it
+                            wallpaperCacheKey = key
+                        }
                     }
                 }
                 if (bmp != null) {
@@ -652,7 +760,7 @@ object SymbianUi {
             ) {
                 sample *= 2
             }
-            BitmapFactory.decodeFile(
+            val decoded = BitmapFactory.decodeFile(
                 file.absolutePath,
                 BitmapFactory.Options().apply {
                     inSampleSize = sample
@@ -660,9 +768,49 @@ object SymbianUi {
                     // différence invisible sous les panneaux du launcher.
                     inPreferredConfig = Bitmap.Config.RGB_565
                 }
-            )
+            ) ?: return null
+            applyExifOrientation(file, decoded)
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** Rotation/miroir EXIF des JPEG d'appareil photo, sinon l'image
+     *  s'afficherait couchée alors que la galerie la montre droite. */
+    private fun applyExifOrientation(file: File, bitmap: Bitmap): Bitmap {
+        return try {
+            val orientation = ExifInterface(file.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                    matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 ->
+                    matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                    matrix.postScale(1f, -1f)
+                }
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f); matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_ROTATE_90 ->
+                    matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f); matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_ROTATE_270 ->
+                    matrix.postRotate(270f)
+                else -> return bitmap
+            }
+            val rotated = Bitmap.createBitmap(
+                bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+            )
+            if (rotated !== bitmap) bitmap.recycle()
+            rotated
+        } catch (_: Exception) {
+            bitmap
         }
     }
 
@@ -868,7 +1016,7 @@ class SignalBarsView(context: Context) : android.view.View(context) {
         val barWidth = width / 6f
         for (i in 0 until 4) {
             val barHeight = height * (0.3f + 0.23f * i)
-            paint.color = if (i < level) SymbianUi.TEXT else if (SymbianUi.TEXT == Color.BLACK) 0x55000000 else 0x55FFFFFF
+            paint.color = if (i < level) SymbianUi.TEXT else if (SymbianUi.style == SymbianUi.Style.WIN95 || SymbianUi.style == SymbianUi.Style.MAC) 0x66000000 else 0x55FFFFFF
             val left = i * barWidth * 1.5f
             canvas.drawRect(left, height - barHeight, left + barWidth, height.toFloat(), paint)
         }
@@ -937,111 +1085,6 @@ class BatteryView(context: Context) : android.view.View(context) {
     }
 }
 
-
-/**
- * Écran de veille horloge façon DVD : l'heure rebondit sur les bords et
- * change de couleur à chaque rebond. Adapté au thème (police pixel en
- * Rétro Bureau, couleurs du thème ailleurs).
- */
-class BouncingClockView(context: android.content.Context) : android.view.View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var x = 40f
-    private var y = 80f
-    private var vx = 2.2f
-    private var vy = 1.7f
-    private var colorIndex = 0
-    private val palette = intArrayOf(
-        0xFF37C93F.toInt(), 0xFF2E9BE6.toInt(), 0xFFFF5DA2.toInt(),
-        0xFFFFC93F.toInt(), 0xFF9B5DE5.toInt(), 0xFF00C2A8.toInt(),
-        0xFFFF6B35.toInt(), 0xFFFFFFFF.toInt()
-    )
-    private val nativePalette = intArrayOf(
-        0xFF33B5E5.toInt(), 0xFF99CC00.toInt(),
-        Color.WHITE, 0xFFBDBDBD.toInt()
-    )
-
-    private fun activePalette(): IntArray =
-        if (SymbianUi.style == SymbianUi.Style.NATIVE) nativePalette else palette
-    private val animator = object : Runnable {
-        override fun run() {
-            step()
-            handler.postDelayed(this, 33L)
-        }
-    }
-
-    fun start() {
-        setBackgroundColor(Color.BLACK)
-        handler.removeCallbacks(animator)
-        handler.post(animator)
-    }
-
-    fun stop() = handler.removeCallbacks(animator)
-
-    private var cachedMinute = -1L
-    private var cachedTime = ""
-    private var cachedDate = ""
-
-    /** Heure et date formatées une fois par minute, pas à chaque image
-     *  (30 fois par seconde) : SimpleDateFormat est coûteux en GC. */
-    private fun refreshTexts() {
-        val minute = System.currentTimeMillis() / 60000L
-        if (minute == cachedMinute) return
-        cachedMinute = minute
-        val now = java.util.Date()
-        cachedTime = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE)
-            .format(now)
-        cachedDate = java.text.SimpleDateFormat(
-            "EEEE d MMMM", java.util.Locale.FRANCE
-        ).format(now)
-    }
-
-    private fun step() {
-        if (width == 0 || height == 0) return
-        refreshTexts()
-        paint.textSize = SymbianUi.dp(context, 54).toFloat()
-        val timeWidth = paint.measureText(cachedTime)
-        paint.textSize = SymbianUi.dp(context, 16).toFloat()
-        val dateWidth = paint.measureText(cachedDate)
-        // Borner par la ligne la plus large : la date, plus longue que
-        // l'heure, ne doit jamais être coupée au bord droit.
-        val tw = maxOf(timeWidth, dateWidth)
-        val th = SymbianUi.dp(context, 54).toFloat()
-        x += vx; y += vy
-        var bounced = false
-        if (tw >= width) {
-            x = 0f
-        } else {
-            if (x < 0) { x = 0f; vx = kotlin.math.abs(vx); bounced = true }
-            if (x + tw > width) {
-                x = width - tw; vx = -kotlin.math.abs(vx); bounced = true
-            }
-        }
-        if (y < th) { y = th; vy = kotlin.math.abs(vy); bounced = true }
-        val maxY = height - SymbianUi.dp(context, 30).toFloat()
-        if (y > maxY) { y = maxY; vy = -kotlin.math.abs(vy); bounced = true }
-        if (bounced) colorIndex = (colorIndex + 1) % activePalette().size
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        refreshTexts()
-        paint.color = activePalette()[colorIndex % activePalette().size]
-        paint.textAlign = Paint.Align.LEFT
-        if (SymbianUi.style == SymbianUi.Style.WIN95) {
-            paint.typeface = SymbianUi.pixelTypeface(context)
-            paint.isAntiAlias = false
-        } else {
-            paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
-            paint.isAntiAlias = true
-        }
-        paint.textSize = SymbianUi.dp(context, 54).toFloat()
-        canvas.drawText(cachedTime, x, y, paint)
-        paint.textSize = SymbianUi.dp(context, 16).toFloat()
-        canvas.drawText(cachedDate, x, y + SymbianUi.dp(context, 26), paint)
-    }
-}
 
 /** Barre de valeur (volume, luminosité) adaptée au thème. */
 class ValueSliderView(context: android.content.Context) : android.view.View(context) {
