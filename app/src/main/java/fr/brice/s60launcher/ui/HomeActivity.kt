@@ -53,6 +53,7 @@ class HomeActivity : Activity() {
     private lateinit var wallpaper: ImageView
     private lateinit var signalView: SignalBarsView
     private lateinit var networkText: TextView
+    private lateinit var networkTypeText: TextView
     private lateinit var notifButton: TextView
     private lateinit var batteryView: BatteryView
     private lateinit var batteryText: TextView
@@ -62,6 +63,11 @@ class HomeActivity : Activity() {
     private lateinit var weatherTempText: TextView
     private lateinit var weatherLabelText: TextView
     private var weatherFetching = false
+    private var weatherLastAttemptAt = 0L
+    private var lastFavoritesSignature: String? = null
+    private var hotspotCachedAt = -10000L
+    private var hotspotCachedValue = false
+    private var phoneListener: NetworkPhoneListener? = null
     private lateinit var favoritesRow: LinearLayout
     private lateinit var gaugesRow: LinearLayout
     private lateinit var togglesRow: LinearLayout
@@ -98,7 +104,7 @@ class HomeActivity : Activity() {
     private var tickCount = 0
     private var lastClockMinute = -1
     private var lastMusicKey = ""
-    private var cachedNetwork: Pair<Int, String>? = null
+    private var cachedNetwork: NetworkStatus.Status? = null
     private var cachedNetworkAt = 0L
     private val clockFormat24 = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val clockFormat12 = SimpleDateFormat("h:mm a", Locale.getDefault())
@@ -124,8 +130,9 @@ class HomeActivity : Activity() {
                 refreshStatus()
             }
             if (prefs.showGauges && tickCount % 5 == 0) refreshGauges()
-            // Musique : 2 s en lecture (progression), 10 s sinon.
-            val musicEvery = if (currentMusic?.playing == true) 2 else 10
+            // Musique : 2 s en lecture (progression), 20 s sinon
+            // (le retour sur l'accueil rafraîchit de toute façon).
+            val musicEvery = if (currentMusic?.playing == true) 2 else 20
             if (prefs.showMusic && tickCount % musicEvery == 0) refreshMusic()
             handler.postDelayed(this, 1000L)
         }
@@ -153,11 +160,18 @@ class HomeActivity : Activity() {
         repo = AppRepository(this)
         music = MusicController(this)
         buildUi()
-        if (!prefs.phonePermissionAsked &&
-            checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        // Type de réseau (4G/3G) : sans READ_PHONE_STATE, Android
+        // renvoie UNKNOWN en silence. On demande une fois, et une
+        // seconde fois seulement si Android autorise de réexpliquer
+        // (rationale) après un premier refus. Le drapeau n'est posé
+        // qu'à la réponse : avant la 1.7.31 il était posé avant, donc
+        // un dialogue manqué ou refusé bloquait le 4G pour toujours.
+        if (!NetworkStatus.hasPhonePermission(this) &&
+            (!prefs.phonePermissionAsked ||
+                shouldShowRequestPermissionRationale(
+                    android.Manifest.permission.READ_PHONE_STATE
+                ))
         ) {
-            prefs.phonePermissionAsked = true
             requestPermissions(
                 arrayOf(android.Manifest.permission.READ_PHONE_STATE), 92
             )
@@ -182,6 +196,7 @@ class HomeActivity : Activity() {
         }
         hideSystemBars()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerPhoneListener()
         refreshAll()
         handler.removeCallbacks(ticker)
         handler.post(ticker)
@@ -190,6 +205,7 @@ class HomeActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+        unregisterPhoneListener()
         if (::catMascot.isInitialized) catMascot.stop()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
     }
@@ -228,13 +244,23 @@ class HomeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         signalView = SignalBarsView(this)
+        // Opérateur tronquable, type réseau dans un slot fixe réservé
+        // juste après : avant, le libellé unique « Opérateur · 4G »
+        // était tronqué par la fin et c'est le 4G qui disparaissait.
         networkText = SymbianUi.text(this, "", 11f, bold = true).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            maxWidth = dp(105)
+            maxWidth = dp(66)
+        }
+        networkTypeText = SymbianUi.text(this, "", 11f, bold = true).apply {
+            maxLines = 1
+            // 32 dp réservés : assez pour « · 4G », « · EDGE »
+            // déborde le slot sans jamais être tronqué, et le bouton
+            // Notif. ne saute pas quand le type change.
+            minWidth = dp(32)
         }
         notifButton = SymbianUi.text(this, "Notif.", 12f, bold = true, gravity = Gravity.CENTER).apply {
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(7), dp(6), dp(7), dp(6))
             background = SymbianUi.panelDrawable(false)
             setOnClickListener {
                 zone = Zone.NOTIFICATIONS
@@ -246,6 +272,7 @@ class HomeActivity : Activity() {
         batteryText = SymbianUi.text(this, "", 12f, bold = true, gravity = Gravity.END)
         statusBar.addView(signalView)
         statusBar.addView(networkText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4) })
+        statusBar.addView(networkTypeText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(2) })
         statusBar.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
         statusBar.addView(notifButton)
         statusBar.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
@@ -461,7 +488,6 @@ class HomeActivity : Activity() {
         refreshClock()
         refreshStatus()
         if (prefs.showGauges) refreshGauges()
-        if (prefs.showToggles && currentToggleIds.isNotEmpty()) refreshToggles()
         refreshWeather()
         if (prefs.showMusic) refreshMusic()
         updateFocusUi()
@@ -475,6 +501,24 @@ class HomeActivity : Activity() {
             defaultFavoriteComponents().mapNotNull { repo.entryFor(it, all) }.take(5)
         }
         if (favIndex >= favorites.size) favIndex = (favorites.size - 1).coerceAtLeast(0)
+        // Reconstruction seulement si l'affichage change vraiment :
+        // avant, chaque retour accueil et chaque pastille (même d'une
+        // app non favorite) recréait les 5 vues et relisait les icônes.
+        val signature = buildString {
+            append(prefs.iconSize).append('/').append(prefs.textSize)
+                .append('/').append(SymbianUi.style).append('/')
+                .append(prefs.iconPack)
+            for (entry in favorites) {
+                append('|').append(entry.component).append('=')
+                    .append(entry.label).append('#')
+                    .append(MediaNotificationListener.badgeCounts[entry.packageName] ?: 0)
+                    .append('#').append(prefs.customIcon(entry.component) ?: "")
+            }
+        }
+        if (signature == lastFavoritesSignature &&
+            favoritesRow.childCount == favorites.size
+        ) return
+        lastFavoritesSignature = signature
         favoritesRow.removeAllViews()
         val iconDp = when (prefs.iconSize) { 0 -> 32; 2 -> 48; else -> 40 }
         val labelSp = when (prefs.textSize) { 0 -> 10f; 2 -> 13f; else -> 11f }
@@ -654,6 +698,19 @@ class HomeActivity : Activity() {
      * interface réseau de partage active (ap0, swlan0…).
      */
     private fun hotspotOn(): Boolean {
+        // Réflexion + énumération des interfaces réseau : trop cher
+        // pour être refait à chaque touche de navigation (updateFocusUi
+        // relit l'état de chaque raccourci). Cache de 5 s, invalidé à
+        // l'activation d'un raccourci.
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (nowMs - hotspotCachedAt < 5000L) return hotspotCachedValue
+        val value = hotspotOnUncached()
+        hotspotCachedAt = nowMs
+        hotspotCachedValue = value
+        return value
+    }
+
+    private fun hotspotOnUncached(): Boolean {
         try {
             val wm = applicationContext.getSystemService(
                 android.net.wifi.WifiManager::class.java
@@ -687,14 +744,16 @@ class HomeActivity : Activity() {
         toggleLabels.forEachIndexed { i, label ->
             val id = currentToggleIds.getOrNull(i) ?: return@forEachIndexed
             val name = Prefs.toggleLabel(id)
-            label.text = if (sliderStyle) {
+            val text = if (sliderStyle) {
                 name
             } else {
                 name + "\n" + if (toggleState(id)) "ON" else "OFF"
             }
+            if (label.text != text) label.text = text
         }
+        val sliderVisibility = if (sliderStyle) View.VISIBLE else View.GONE
         toggleSliders.forEach {
-            it.visibility = if (sliderStyle) View.VISIBLE else View.GONE
+            if (it.visibility != sliderVisibility) it.visibility = sliderVisibility
         }
     }
 
@@ -728,7 +787,11 @@ class HomeActivity : Activity() {
             "rotation" -> openSettings(android.provider.Settings.ACTION_DISPLAY_SETTINGS)
             "brightness" -> cycleBrightness()
         }
-        handler.postDelayed({ refreshToggles(); updateFocusUi() }, 800)
+        hotspotCachedAt = -10000L
+        handler.postDelayed({
+            hotspotCachedAt = -10000L
+            refreshToggles(); updateFocusUi()
+        }, 800)
     }
 
     /** Lampe torche via CameraManager, sans permission caméra. */
@@ -834,6 +897,14 @@ class HomeActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 92) {
+            // Réponse reçue (accord ou refus) : ne plus redemander en
+            // boucle, sauf rationale Android après un premier refus.
+            prefs.phonePermissionAsked = true
+            cachedNetwork = null
+            registerPhoneListener()
+            refreshStatus()
+        }
         if (requestCode == 91 &&
             grantResults.firstOrNull() ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -865,6 +936,14 @@ class HomeActivity : Activity() {
         // bloquer toute mise à jour jusqu'à rattraper l'ancien horaire.
         val stale = age < 0 || age > 30 * 60 * 1000L
         if (!stale || weatherFetching) return
+        // Échec précédent (hors ligne…) : ne pas relancer une requête
+        // réseau à chaque retour sur l'accueil, attendre 10 minutes.
+        val nowMs = System.currentTimeMillis()
+        if (weatherLastAttemptAt > 0 &&
+            nowMs - weatherLastAttemptAt < 10 * 60 * 1000L &&
+            prefs.weatherUpdatedAt < weatherLastAttemptAt
+        ) return
+        weatherLastAttemptAt = nowMs
         weatherFetching = true
         val lat = prefs.weatherLatitude
         val lon = prefs.weatherLongitude
@@ -901,9 +980,15 @@ class HomeActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        val (level, label) = networkState()
-        signalView.level = level
-        if (networkText.text != label) networkText.text = label
+        val status = networkState()
+        signalView.level = status.bars
+        if (networkText.text != status.carrier) networkText.text = status.carrier
+        val typeText = when {
+            status.typeLabel.isEmpty() -> ""
+            status.carrier.isNotEmpty() -> "· " + status.typeLabel
+            else -> status.typeLabel
+        }
+        if (networkTypeText.text != typeText) networkTypeText.text = typeText
         val count = MediaNotificationListener.notificationCount
         val notifLabel = if (count > 0) "Notif. ($count)" else "Notif."
         if (notifButton.text != notifLabel) notifButton.text = notifLabel
@@ -913,91 +998,65 @@ class HomeActivity : Activity() {
         if (batteryText.text != battLabel) batteryText.text = battLabel
     }
 
-    /** Nom de l'opérateur (FAI mobile), tronqué pour la barre d'état. */
-    private fun carrierName(): String = try {
-        val tm = getSystemService(android.telephony.TelephonyManager::class.java)
-        val raw = tm?.networkOperatorName?.takeIf { it.isNotBlank() }
-            ?: tm?.simOperatorName?.takeIf { it.isNotBlank() }
-            ?: ""
-        // Noms courts des opérateurs français, pour ne pas déplacer Notif.
-        val name = when {
-            raw.contains("Bouygues", ignoreCase = true) -> "Bouygues"
-            raw.contains("Orange", ignoreCase = true) -> "Orange"
-            raw.contains("SFR", ignoreCase = true) -> "SFR"
-            raw.contains("Free", ignoreCase = true) -> "Free"
-            raw.contains("La Poste", ignoreCase = true) -> "La Poste"
-            raw.contains("NRJ", ignoreCase = true) -> "NRJ"
-            raw.contains("Coriolis", ignoreCase = true) -> "Coriolis"
-            raw.contains("Prixtel", ignoreCase = true) -> "Prixtel"
-            raw.contains("Lebara", ignoreCase = true) -> "Lebara"
-            raw.contains("Lycamobile", ignoreCase = true) -> "Lyca"
-            else -> raw.substringBefore(' ').substringBefore('-')
-        }
-        if (name.length > 9) name.take(9).trimEnd() else name
-    } catch (_: Exception) {
-        ""
-    }
-
-    /** Type de réseau mobile : 5G, 4G, 3G, EDGE, GPRS… */
-    private fun mobileNetworkType(): String = try {
-        val tm = getSystemService(android.telephony.TelephonyManager::class.java)
-        @Suppress("MissingPermission", "DEPRECATION")
-        when (tm?.dataNetworkType) {
-            android.telephony.TelephonyManager.NETWORK_TYPE_NR -> "5G"
-            android.telephony.TelephonyManager.NETWORK_TYPE_LTE -> "4G"
-            android.telephony.TelephonyManager.NETWORK_TYPE_HSPAP,
-            android.telephony.TelephonyManager.NETWORK_TYPE_HSPA,
-            android.telephony.TelephonyManager.NETWORK_TYPE_HSDPA,
-            android.telephony.TelephonyManager.NETWORK_TYPE_HSUPA,
-            android.telephony.TelephonyManager.NETWORK_TYPE_UMTS,
-            android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_0,
-            android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_A,
-            android.telephony.TelephonyManager.NETWORK_TYPE_EVDO_B,
-            android.telephony.TelephonyManager.NETWORK_TYPE_EHRPD,
-            android.telephony.TelephonyManager.NETWORK_TYPE_TD_SCDMA -> "3G"
-            android.telephony.TelephonyManager.NETWORK_TYPE_EDGE -> "EDGE"
-            android.telephony.TelephonyManager.NETWORK_TYPE_GPRS -> "GPRS"
-            android.telephony.TelephonyManager.NETWORK_TYPE_CDMA,
-            android.telephony.TelephonyManager.NETWORK_TYPE_1xRTT,
-            android.telephony.TelephonyManager.NETWORK_TYPE_IDEN -> "2G"
-            else -> ""
-        }
-    } catch (_: Exception) {
-        ""
-    }
-
-    /** Niveau de barres (0 à 4) et libellé opérateur + réseau actif. */
-    private fun networkState(): Pair<Int, String> {
+    /** Opérateur + type réseau, en cache 30 s, invalidé par le listener. */
+    private fun networkState(): NetworkStatus.Status {
         val nowMs = System.currentTimeMillis()
         cachedNetwork?.let { if (nowMs - cachedNetworkAt < 30000L) return it }
-        val result = computeNetworkState()
+        val result = NetworkStatus.read(this)
         cachedNetwork = result
         cachedNetworkAt = nowMs
         return result
     }
 
-    private fun computeNetworkState(): Pair<Int, String> {
-        val carrier = carrierName()
-        fun label(kind: String): String = when {
-            carrier.isNotEmpty() && kind.isNotEmpty() -> "$carrier · $kind"
-            carrier.isNotEmpty() -> carrier
-            else -> kind
-        }
-        return try {
-            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
-                ?: return 0 to label(mobileNetworkType()).ifEmpty { "Hors ligne" }
-            when {
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ->
-                    4 to label("Wi-Fi")
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ->
-                    3 to label(mobileNetworkType()).ifEmpty { "Mobile" }
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ->
-                    4 to label("LAN")
-                else -> 2 to label(mobileNetworkType())
+    /**
+     * Écoute téléphonie au premier plan seulement : un changement
+     * d'enregistrement ou de type de données invalide le cache réseau
+     * tout de suite, sans sondage. Sans permission, pas d'écoute.
+     */
+    private fun registerPhoneListener() {
+        if (phoneListener != null || !NetworkStatus.hasPhonePermission(this)) return
+        try {
+            val tm = getSystemService(android.telephony.TelephonyManager::class.java)
+                ?: return
+            val listener: NetworkPhoneListener =
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    DisplayInfoPhoneListener { onPhoneStateChanged() }
+                } else {
+                    NetworkPhoneListener { onPhoneStateChanged() }
+                }
+            var events = android.telephony.PhoneStateListener
+                .LISTEN_DATA_CONNECTION_STATE or
+                android.telephony.PhoneStateListener.LISTEN_SERVICE_STATE
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                events = events or android.telephony.PhoneStateListener
+                    .LISTEN_DISPLAY_INFO_CHANGED
             }
+            @Suppress("DEPRECATION")
+            tm.listen(listener, events)
+            phoneListener = listener
         } catch (_: Exception) {
-            3 to label(mobileNetworkType())
+            phoneListener = null
+        }
+    }
+
+    private fun unregisterPhoneListener() {
+        val listener = phoneListener ?: return
+        phoneListener = null
+        try {
+            val tm = getSystemService(android.telephony.TelephonyManager::class.java)
+            @Suppress("DEPRECATION")
+            tm?.listen(
+                listener,
+                android.telephony.PhoneStateListener.LISTEN_NONE
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun onPhoneStateChanged() {
+        handler.post {
+            cachedNetwork = null
+            if (!isFinishing && !isDestroyed) refreshStatus()
         }
     }
 
@@ -1006,18 +1065,24 @@ class HomeActivity : Activity() {
         val info = currentMusic
         when {
             !music.hasNotificationAccess() -> {
-                musicArt.setImageDrawable(null)
-                musicTitle.text = "Musique"
-                musicArtist.text = "OK : autoriser l'accès aux notifications"
-                musicProgress.visibility = View.GONE
-                musicTime.text = ""
+                if (lastMusicKey != "no-access") {
+                    lastMusicKey = "no-access"
+                    musicArt.setImageDrawable(null)
+                    musicTitle.text = "Musique"
+                    musicArtist.text = "OK : autoriser l'accès aux notifications"
+                    musicProgress.visibility = View.GONE
+                    musicTime.text = ""
+                }
             }
             info == null -> {
-                musicArt.setImageDrawable(null)
-                musicTitle.text = "Aucune lecture en cours"
-                musicArtist.text = "Lancez Spotify, YouTube Music, VLC…"
-                musicProgress.visibility = View.GONE
-                musicTime.text = ""
+                if (lastMusicKey != "no-music") {
+                    lastMusicKey = "no-music"
+                    musicArt.setImageDrawable(null)
+                    musicTitle.text = "Aucune lecture en cours"
+                    musicArtist.text = "Lancez Spotify, YouTube Music, VLC…"
+                    musicProgress.visibility = View.GONE
+                    musicTime.text = ""
+                }
             }
             else -> {
                 val key = info.title + "|" + info.artist + "|" + info.playing
@@ -1030,15 +1095,23 @@ class HomeActivity : Activity() {
                     musicArtist.text = listOf(info.artist, info.album)
                         .filter { it.isNotEmpty() }.joinToString(" — ")
                 }
-                if (info.durationMs > 0) {
-                    musicProgress.visibility = View.VISIBLE
-                    musicProgress.progress =
-                        (info.positionMs * 1000 / info.durationMs).toInt().coerceIn(0, 1000)
-                    musicTime.text = "${formatTime(info.positionMs)} / ${formatTime(info.durationMs)}"
+                val timeText = if (info.durationMs > 0) {
+                    if (musicProgress.visibility != View.VISIBLE) {
+                        musicProgress.visibility = View.VISIBLE
+                    }
+                    val progress = (info.positionMs * 1000 / info.durationMs)
+                        .toInt().coerceIn(0, 1000)
+                    if (musicProgress.progress != progress) {
+                        musicProgress.progress = progress
+                    }
+                    "${formatTime(info.positionMs)} / ${formatTime(info.durationMs)}"
                 } else {
-                    musicProgress.visibility = View.GONE
-                    musicTime.text = formatTime(info.positionMs)
+                    if (musicProgress.visibility != View.GONE) {
+                        musicProgress.visibility = View.GONE
+                    }
+                    formatTime(info.positionMs)
                 }
+                if (musicTime.text != timeText) musicTime.text = timeText
             }
         }
     }
@@ -1056,6 +1129,11 @@ class HomeActivity : Activity() {
         toggleViews.forEachIndexed { i, view ->
             val on = toggleState(currentToggleIds.getOrNull(i) ?: "")
             val selected = zone == Zone.TOGGLES && i == toggleIndex
+            // Chaque touche recréait tous les drawables de fond : ne
+            // redessiner que les vues dont l'état visuel a changé.
+            val visualSig = (if (selected) 2 else 0) or (if (on) 1 else 0)
+            if (view.tag == visualSig) return@forEachIndexed
+            view.tag = visualSig
             when (SymbianUi.style) {
                 SymbianUi.Style.AERO, SymbianUi.Style.MAC -> {
                     // La case porte la sélection, le slider reste petit dedans.
@@ -1086,14 +1164,24 @@ class HomeActivity : Activity() {
             }
             view.alpha = if (on || selected) 1f else 0.8f
         }
-        musicPanel.background = SymbianUi.panelDrawable(zone == Zone.MUSIC)
-        notifButton.background = SymbianUi.panelDrawable(zone == Zone.NOTIFICATIONS)
-        centerHintText.text = when (zone) {
+        val musicSig = if (zone == Zone.MUSIC) 1 else 0
+        if (musicPanel.tag != musicSig) {
+            musicPanel.tag = musicSig
+            musicPanel.background = SymbianUi.panelDrawable(zone == Zone.MUSIC)
+        }
+        val notifSig = if (zone == Zone.NOTIFICATIONS) 1 else 0
+        if (notifButton.tag != notifSig) {
+            notifButton.tag = notifSig
+            notifButton.background =
+                SymbianUi.panelDrawable(zone == Zone.NOTIFICATIONS)
+        }
+        val hint = when (zone) {
             Zone.NOTIFICATIONS -> "OK : notifications"
             Zone.FAVORITES -> "OK : ouvrir"
             Zone.TOGGLES -> "OK : activer"
             Zone.MUSIC -> "< OK : lecture/pause >"
         }
+        if (centerHintText.text != hint) centerHintText.text = hint
     }
 
     private fun onMusicActivate() {
@@ -1120,14 +1208,7 @@ class HomeActivity : Activity() {
         // Touche maintenue : ne pas relancer l'action en rafale
         // (touches programmables, Menu, Appel, chiffres, média).
         // Les flèches et le volume gardent leur répétition.
-        if (event.repeatCount > 0 &&
-            event.keyCode !in intArrayOf(
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-                KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
-                KeyEvent.KEYCODE_VOLUME_MUTE
-            )
-        ) return true
+        if (event.repeatCount > 0 && event.keyCode !in REPEAT_KEYS) return true
         when {
             prefs.isLeftSoftKey(event) -> {
                 ActionExecutor.execute(this, prefs.leftAction); return true
@@ -1223,4 +1304,14 @@ class HomeActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = SymbianUi.dp(this, value)
+
+    companion object {
+        // Touches dont la répétition par maintien reste active.
+        private val REPEAT_KEYS = intArrayOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE
+        )
+    }
 }

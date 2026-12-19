@@ -49,18 +49,23 @@ class GaugeView(context: Context, private val kind: GaugeKind) : View(context) {
         style = Paint.Style.FILL
         color = Color.WHITE
     }
+    // Réutilisés à chaque dessin : aucune allocation dans onDraw.
+    private val arcRect = RectF()
+    private val sdPath = Path()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val size = minOf(width, height).toFloat()
         val stroke = size * 0.11f
         val inset = stroke / 2f + 1f
-        val rect = RectF(
-            (width - size) / 2f + inset,
-            (height - size) / 2f + inset,
-            (width + size) / 2f - inset,
-            (height + size) / 2f - inset
-        )
+        val rect = arcRect.apply {
+            set(
+                (width - size) / 2f + inset,
+                (height - size) / 2f + inset,
+                (width + size) / 2f - inset,
+                (height + size) / 2f - inset
+            )
+        }
         trackPaint.strokeWidth = stroke
         arcPaint.strokeWidth = stroke
         val lightTheme = SymbianUi.style == SymbianUi.Style.WIN95 ||
@@ -121,7 +126,8 @@ class GaugeView(context: Context, private val kind: GaugeKind) : View(context) {
             }
             GaugeKind.SD -> {
                 // Carte SD : rectangle au coin coupé et contacts
-                val path = Path().apply {
+                val path = sdPath.apply {
+                    reset()
                     moveTo(cx - r * 0.7f, cy - r)
                     lineTo(cx + r * 0.25f, cy - r)
                     lineTo(cx + r * 0.7f, cy - r * 0.55f)
@@ -183,13 +189,56 @@ object SystemStats {
      * bougent sous charge comme à vide. La fréquence ne sert plus qu'en
      * dernier recours, avec lissage pour ne pas rater les pics brefs.
      */
+    // Source qui a fonctionné la dernière fois : on la retente en
+    // premier au lieu de réessayer à chaque mesure (toutes les 5 s)
+    // les sources bloquées par Android, chacune avec ses lectures de
+    // fichiers. Repli complet si elle échoue 3 fois de suite.
+    private var preferredCpuSource: Int = -1
+    private var preferredCpuFailures = 0
+    private var cpuMeasureCalls = 0
+
+    private fun cpuFromSource(index: Int): Pair<Int, String>? = when (index) {
+        0 -> cpuFromProcStat()?.let { it to "/proc/stat" }
+        1 -> cpuFromCpuIdle()?.let {
+            it to "cpuidle (temps d'inactivité des cœurs)"
+        }
+        2 -> cpuFromSchedStat()?.let { it to "/proc/schedstat (ordonnanceur)" }
+        3 -> cpuFromCgroup()?.let { it to "cgroup cpu.stat" }
+        4 -> cpuFromLoadAverage()?.let { it to "/proc/loadavg" }
+        else -> cpuFromFrequency()?.let {
+            it to "fréquence des cœurs (approximation)"
+        }
+    }
+
     fun cpuPercent(): Int {
-        val measured = cpuFromProcStat()?.let { it to "/proc/stat" }
-            ?: cpuFromCpuIdle()?.let { it to "cpuidle (temps d'inactivité des cœurs)" }
-            ?: cpuFromSchedStat()?.let { it to "/proc/schedstat (ordonnanceur)" }
-            ?: cpuFromCgroup()?.let { it to "cgroup cpu.stat" }
-            ?: cpuFromLoadAverage()?.let { it to "/proc/loadavg" }
-            ?: cpuFromFrequency()?.let { it to "fréquence des cœurs (approximation)" }
+        cpuMeasureCalls++
+        var measured: Pair<Int, String>? = null
+        if (preferredCpuSource >= 0) {
+            measured = cpuFromSource(preferredCpuSource)
+            if (measured != null) {
+                preferredCpuFailures = 0
+            } else if (++preferredCpuFailures >= 3) {
+                preferredCpuSource = -1
+                preferredCpuFailures = 0
+            }
+        }
+        if (measured == null) {
+            for (index in 0..5) {
+                if (index == preferredCpuSource) continue
+                measured = cpuFromSource(index)
+                if (measured != null) {
+                    // Ne verrouiller la source qu'à partir de la 2e
+                    // mesure : à la 1re, les sources par delta
+                    // (/proc/stat, cpuidle…) renvoient null faute
+                    // d'échantillon précédent et on verrouillerait
+                    // une source approximative (loadavg/fréquence).
+                    if (preferredCpuSource < 0 && cpuMeasureCalls >= 2) {
+                        preferredCpuSource = index
+                    }
+                    break
+                }
+            }
+        }
         if (measured == null) return lastCpuPercent
         cpuSource = measured.second
         // Lissage léger : la jauge réagit vite à la hausse, redescend
@@ -206,7 +255,7 @@ object SystemStats {
             val line = File("/proc/stat").bufferedReader().use { it.readLine() }
                 ?: return null
             if (!line.startsWith("cpu ")) return null
-            val parts = line.trim().split(Regex("\\s+")).drop(1).map { it.toLong() }
+            val parts = line.trim().split(WHITESPACE).drop(1).map { it.toLong() }
             val idle = parts[3] + parts.getOrElse(4) { 0L }
             val total = parts.sum()
             val prevTotal = prevCpuTotal
@@ -230,18 +279,23 @@ object SystemStats {
      * attendant, ce n'est pas du repos. Ces fichiers sysfs restent
      * souvent lisibles là où /proc/stat est bloqué.
      */
-    private fun cpuFromCpuIdle(): Int? {
+    // Fichiers cpuidle/time des états non-POLL, découverts une fois :
+    // avant, chaque mesure relistait les dossiers et relisait le nom
+    // de chaque état de chaque cœur (dizaines d'ouvertures / 5 s).
+    private var cpuIdleTimeFiles: List<File>? = null
+    private var cpuIdleCoreCount = 0
+
+    private fun discoverCpuIdleFiles(): List<File>? {
+        cpuIdleTimeFiles?.let { return it }
         return try {
             val cpuDir = File("/sys/devices/system/cpu")
-            val cores = cpuDir.listFiles { f -> f.name.matches(Regex("cpu\\d+")) }
+            val cores = cpuDir.listFiles { f -> f.name.matches(CPU_NAME) }
                 ?: return null
-            var idleUsec = 0L
+            val files = mutableListOf<File>()
             var counted = 0
             for (core in cores) {
-                val idleDir = File(core, "cpuidle")
-                val states = idleDir.listFiles { f -> f.name.startsWith("state") }
-                    ?: continue
-                var coreIdle = 0L
+                val states = File(core, "cpuidle")
+                    .listFiles { f -> f.name.startsWith("state") } ?: continue
                 var coreSeen = false
                 for (state in states) {
                     val name = try {
@@ -250,16 +304,37 @@ object SystemStats {
                         ""
                     }
                     if (name.equals("POLL", ignoreCase = true)) continue
-                    val time = readLong(File(state, "time")) ?: continue
-                    coreIdle += time
+                    val timeFile = File(state, "time")
+                    if (readLong(timeFile) == null) continue
+                    files.add(timeFile)
                     coreSeen = true
                 }
-                if (coreSeen) {
-                    idleUsec += coreIdle
-                    counted++
-                }
+                if (coreSeen) counted++
             }
-            if (counted == 0) return null
+            if (counted == 0 || files.isEmpty()) return null
+            cpuIdleTimeFiles = files
+            cpuIdleCoreCount = counted
+            files
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun cpuFromCpuIdle(): Int? {
+        return try {
+            val files = discoverCpuIdleFiles() ?: return null
+            var idleUsec = 0L
+            for (file in files) {
+                val time = readLong(file)
+                if (time == null) {
+                    // Arborescence changée : redécouvrir à la prochaine
+                    // mesure plutôt que servir une valeur fausse.
+                    cpuIdleTimeFiles = null
+                    return null
+                }
+                idleUsec += time
+            }
+            val counted = cpuIdleCoreCount
             val now = System.nanoTime()
             val prevIdle = prevIdleUsec
             val prevCores = prevIdleCores
@@ -291,8 +366,8 @@ object SystemStats {
             File("/proc/schedstat").bufferedReader().useLines { lines ->
                 for (line in lines) {
                     if (!line.startsWith("cpu") || line.startsWith("cpu ")) continue
-                    val parts = line.trim().split(Regex("\\s+"))
-                    if (!parts[0].matches(Regex("cpu\\d+"))) continue
+                    val parts = line.trim().split(WHITESPACE)
+                    if (!parts[0].matches(CPU_NAME)) continue
                     val rq = parts.getOrNull(6)?.toLongOrNull() ?: continue
                     busyNs += rq
                     counted++
@@ -327,7 +402,7 @@ object SystemStats {
         for (path in paths) {
             try {
                 val text = File(path).readText()
-                val usage = Regex("usage_usec\\s+(\\d+)").find(text)
+                val usage = CGROUP_USAGE.find(text)
                     ?.groupValues?.get(1)?.toLong() ?: continue
                 val now = System.currentTimeMillis()
                 val prevUsage = prevCgroupUsageUsec
@@ -352,35 +427,71 @@ object SystemStats {
      * normalisé min/max quand le plancher du gouverneur écrase l'échelle.
      * Garde-fous : min == max ou valeurs aberrantes écartés.
      */
-    private fun cpuFromFrequency(): Int? {
+    private class FreqCore(
+        val currentFiles: List<File>,
+        val max: Long,
+        val min: Long,
+        val available: List<Long>
+    )
+
+    private var freqCores: List<FreqCore>? = null
+
+    private fun discoverFreqCores(): List<FreqCore>? {
+        freqCores?.let { return it }
         return try {
             val cpuDir = File("/sys/devices/system/cpu")
-            val cores = cpuDir.listFiles { f -> f.name.matches(Regex("cpu\\d+")) }
+            val cores = cpuDir.listFiles { f -> f.name.matches(CPU_NAME) }
                 ?: return null
-            var ratioSum = 0.0
-            var counted = 0
+            val found = mutableListOf<FreqCore>()
             for (core in cores) {
                 val freqDir = File(core, "cpufreq")
-                val current = readLong(File(freqDir, "scaling_cur_freq"))
-                    ?: readLong(File(freqDir, "cpuinfo_cur_freq")) ?: continue
                 val max = readLong(File(freqDir, "cpuinfo_max_freq"))
                     ?: readLong(File(freqDir, "scaling_max_freq")) ?: continue
                 val min = readLong(File(freqDir, "cpuinfo_min_freq"))
                     ?: readLong(File(freqDir, "scaling_min_freq")) ?: continue
-                if (max <= min || current < min / 2 || current > max * 2) continue
+                if (max <= min) continue
                 val available = try {
                     File(freqDir, "scaling_available_frequencies").readText()
-                        .trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
+                        .trim().split(WHITESPACE).mapNotNull { it.toLongOrNull() }
                         .filter { it in min..max }.sorted()
                 } catch (_: Exception) {
                     emptyList()
                 }
-                ratioSum += if (available.size >= 2) {
-                    val index = available.indexOfLast { it <= current }
+                found.add(
+                    FreqCore(
+                        listOf(
+                            File(freqDir, "scaling_cur_freq"),
+                            File(freqDir, "cpuinfo_cur_freq")
+                        ),
+                        max, min, available
+                    )
+                )
+            }
+            if (found.isEmpty()) return null
+            freqCores = found
+            found
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun cpuFromFrequency(): Int? {
+        return try {
+            val cores = discoverFreqCores() ?: return null
+            var ratioSum = 0.0
+            var counted = 0
+            for (core in cores) {
+                val current = core.currentFiles.firstNotNullOfOrNull {
+                    readLong(it)
+                } ?: continue
+                if (current < core.min / 2 || current > core.max * 2) continue
+                ratioSum += if (core.available.size >= 2) {
+                    val index = core.available.indexOfLast { it <= current }
                         .coerceAtLeast(0)
-                    index.toDouble() / (available.size - 1).toDouble()
+                    index.toDouble() / (core.available.size - 1).toDouble()
                 } else {
-                    (current - min).toDouble() / (max - min).toDouble()
+                    (current - core.min).toDouble() /
+                        (core.max - core.min).toDouble()
                 }
                 counted++
             }
@@ -397,7 +508,7 @@ object SystemStats {
     private fun cpuFromLoadAverage(): Int? {
         return try {
             val load1 = File("/proc/loadavg").readText()
-                .trim().split(Regex("\\s+")).first().toDouble()
+                .trim().split(WHITESPACE).first().toDouble()
             val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             (load1 * 100 / cores).toInt().coerceIn(0, 100)
         } catch (_: Exception) {
@@ -433,4 +544,10 @@ object SystemStats {
             null
         }
     }
+
+    // Expressions précompilées une fois, pas à chaque mesure.
+    private val WHITESPACE = Regex("\\s+")
+    private val CPU_NAME = Regex("cpu\\d+")
+    private val CGROUP_USAGE = Regex("usage_usec\\s+(\\d+)")
 }
+

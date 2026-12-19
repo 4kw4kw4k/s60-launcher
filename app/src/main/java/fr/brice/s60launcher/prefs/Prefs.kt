@@ -33,9 +33,15 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("showGauges", v).apply()
 
 
+    /**
+     * Permission READ_PHONE_STATE déjà demandée (type de réseau 4G/3G).
+     * Nouvelle clé en 1.7.31 : l'ancienne était posée avant la réponse
+     * de l'utilisateur, un dialogue manqué ou refusé bloquait donc le
+     * signe 4G définitivement. On redemande une fois proprement.
+     */
     var phonePermissionAsked: Boolean
-        get() = sp.getBoolean("phonePermissionAsked", false)
-        set(v) = sp.edit().putBoolean("phonePermissionAsked", v).apply()
+        get() = sp.getBoolean("phonePermissionAskedV2", false)
+        set(v) = sp.edit().putBoolean("phonePermissionAskedV2", v).apply()
 
     /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif. */
     /** Luminosité du launcher 10-255, -1 = suivre le système. */
@@ -69,12 +75,22 @@ class Prefs(context: Context) {
      * catalogue. Par défaut les quatre historiques, pour ne rien changer
      * après une mise à jour. Liste vide = rangée masquée.
      */
+    private var toggleShortcutsCache: Pair<String?, List<String>>? = null
+
     fun toggleShortcuts(): List<String> {
+        // Relu à chaque retour accueil et chaque navigation de zone :
+        // cache invalidé dès que la valeur brute change.
         val raw = sp.getString("toggleShortcuts", null)
-            ?: return DEFAULT_TOGGLES
-        val chosen = raw.split(',').map { it.trim() }.toSet()
-        return TOGGLE_CATALOG.map { it.first }.filter { it in chosen }
-            .take(MAX_TOGGLES)
+        toggleShortcutsCache?.let { if (it.first == raw) return it.second }
+        val result = if (raw == null) {
+            DEFAULT_TOGGLES
+        } else {
+            val chosen = raw.split(',').map { it.trim() }.toSet()
+            TOGGLE_CATALOG.map { it.first }.filter { it in chosen }
+                .take(MAX_TOGGLES)
+        }
+        toggleShortcutsCache = raw to result
+        return result
     }
 
     fun setToggleShortcuts(list: List<String>) {

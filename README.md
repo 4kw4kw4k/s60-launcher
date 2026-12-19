@@ -7,13 +7,14 @@ physique et sans écran tactile.
 - `minSdk 29` (Android 10), `targetSdk 34`
 - Package : `fr.brice.s60launcher`
 
-## Version actuelle : v1.7.30
+## Version actuelle : v1.7.31
 
-Depuis la v1.7.18 : fond image JPG corrigé (choix Datafolder, mode fond du
-système), « Menu » renommé « App », thème Sakura et écran de veille horloge
-retirés, mascotte petit chat sprite (sprites fournis par Brice, atlas
-`app/src/main/assets/cat_atlas.png.b64` à décoder en `cat_atlas.png`) qui se
-promène en 8 directions sans passer sur le lecteur de musique et saute à la
+Signe 4G/3G à côté de l'opérateur corrigé et optimisations
+RAM/CPU/batterie (voir « Nouveautés v1.7.31 » ci-dessous). Mascotte
+petit chat sprite (sprites fournis par Brice, atlas
+`app/src/main/assets/cat_atlas.png.b64` à décoder en `cat_atlas.png`
+avec `base64 -d cat_atlas.png.b64 > cat_atlas.png`) qui se promène
+en 8 directions sans passer sur le lecteur de musique et saute à la
 navigation. Police pixel fournie en `pixel.ttf.b64`, à décoder de même.
 
 ## Fonctionnalités v1.0.3
@@ -78,6 +79,30 @@ publique, signer avec une clé de release personnelle.
   programmables > Apprendre les touches… capture les codes réels de
   l'appareil (keyCode, ou scanCode si le code est inconnu). Retour
   d'expérience bienvenu avec le modèle exact et les codes affichés.
-- L'indicateur réseau est approximatif (type de connexion, pas la force du
-  signal cellulaire, pour éviter une permission supplémentaire).
+- Les barres de signal sont approximatives (type de connexion, pas la
+  force du signal cellulaire). Le type de réseau (4G, 3G, EDGE…) à côté
+  de l'opérateur demande la permission `READ_PHONE_STATE` : sans elle,
+  Android renvoie un type inconnu. Réglages S60 > Type de réseau (4G/3G)
+  pour l'autoriser, et Réglages S60 > À propos affiche le diagnostic
+  réseau complet (source et valeurs brutes).
 - Pas de recherche T9 dans le menu pour l'instant.
+
+## Nouveautés v1.7.31
+
+- Signe 4G/3G à côté de l'opérateur corrigé : slot fixe réservé au type
+  réseau dans la barre d'état (seul le nom d'opérateur peut être tronqué),
+  replis dataNetworkType → voiceNetworkType → networkType → abonnement
+  actif → ServiceState (Android 11+) → PhoneStateListener, permission
+  `READ_PHONE_STATE` redemandée proprement une fois (l'ancien drapeau
+  était posé avant la réponse et bloquait le signe définitivement),
+  entrée Réglages S60 > Type de réseau (4G/3G) et diagnostic réseau
+  dans Réglages S60 > À propos.
+- Optimisations RAM/CPU/batterie sans changement visuel : source CPU
+  mémorisée et fichiers cpuidle/fréquences découverts une fois, favoris
+  et fond d'écran non reconstruits sans changement, drawables de
+  sélection recréés seulement pour les vues modifiées, notifications
+  non reconstruites sans changement (icônes/libellés en cache borné),
+  liste d'applications invalidée par broadcast d'installation au lieu
+  d'un sondage, météo en attente 10 min après un échec réseau, sondage
+  musique au repos toutes les 20 s, fond image décodé plus petit.
+  Aucun wake lock, aucun service permanent ajouté.

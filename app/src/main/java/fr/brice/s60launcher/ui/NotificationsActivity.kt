@@ -50,6 +50,8 @@ class NotificationsActivity : Activity() {
     private lateinit var brightnessValue: TextView
     private var selectedPos = 0
     private var hasAccess = false
+    private var loadedOnce = false
+    private val musicController by lazy { MusicController(this) }
 
     private val handler = Handler(Looper.getMainLooper())
     private val refresher = object : Runnable {
@@ -232,17 +234,21 @@ class NotificationsActivity : Activity() {
         val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
         val vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
         volumeSlider.fraction = if (max > 0) vol.toFloat() / max else 0f
-        volumeValue.text = "${if (max > 0) vol * 100 / max else 0} %"
+        val volText = "${if (max > 0) vol * 100 / max else 0} %"
+        if (volumeValue.text != volText) volumeValue.text = volText
         val brightness = if (prefs.brightness >= 0) prefs.brightness else try {
             Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         } catch (_: Exception) { 128 }
         brightnessSlider.fraction = brightness / 255f
         // Le cran « Auto » doit rester affiché, pas être écrasé par le
         // pourcentage système au rafraîchissement suivant.
-        brightnessValue.text = if (prefs.brightness < 0) {
+        val brightText = if (prefs.brightness < 0) {
             "Auto"
         } else {
             "${brightness * 100 / 255} %"
+        }
+        if (brightnessValue.text != brightText) {
+            brightnessValue.text = brightText
         }
     }
 
@@ -333,8 +339,16 @@ class NotificationsActivity : Activity() {
             else -> null
         }
         refreshControls()
-        hasAccess = MusicController(this).hasNotificationAccess()
+        val accessNow = musicController.hasNotificationAccess()
         MediaNotificationListener.instance?.refresh()
+        // Sondage de 3 s : si ni l'accès ni la liste (même référence,
+        // le service ne la remplace qu'en cas de vrai changement) n'ont
+        // bougé, ne pas reconstruire l'adaptateur ni voler le focus.
+        if (loadedOnce && accessNow == hasAccess &&
+            MediaNotificationListener.items === items
+        ) return
+        hasAccess = accessNow
+        loadedOnce = true
         // Suivre la notification sélectionnée par sa clé : une arrivée
         // en tête de liste ne doit pas déplacer la sélection sur une
         // autre notification (risque d'ouvrir/effacer la mauvaise).

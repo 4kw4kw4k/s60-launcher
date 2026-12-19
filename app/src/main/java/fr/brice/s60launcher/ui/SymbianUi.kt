@@ -57,6 +57,17 @@ object SymbianUi {
 
     private var themeBase: Int? = null
     private var pixelFont: Typeface? = null
+    // Typeface.create() à chaque texte créé : deux instances suffisent.
+    private val sansNormal: Typeface by lazy {
+        Typeface.create("sans-serif", Typeface.NORMAL)
+    }
+    private val sansBold: Typeface by lazy {
+        Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    // État de surbrillance déjà appliqué par vue (évite de recréer les
+    // drawables de fond à chaque touche). WeakHashMap : les vues
+    // recyclées/détruites ne fuient pas. Thread UI uniquement.
+    private val highlightState = java.util.WeakHashMap<View, Int>()
 
     /** Vraie police pixel 5x7 embarquée (assets/pixel.ttf). */
     fun pixelTypeface(context: Context): Typeface {
@@ -186,12 +197,12 @@ object SymbianUi {
         var r = 0.0; var g = 0.0; var b = 0.0; var weight = 0.0
         val stepX = (bmp.width / 32).coerceAtLeast(1)
         val stepY = (bmp.height / 32).coerceAtLeast(1)
+        val hsv = FloatArray(3)
         var y = 0
         while (y < bmp.height) {
             var x = 0
             while (x < bmp.width) {
                 val pixel = bmp.getPixel(x, y)
-                val hsv = FloatArray(3)
                 Color.colorToHSV(pixel, hsv)
                 // Les pixels colorés et ni trop sombres ni trop clairs
                 // représentent mieux la teinte perçue de l'image.
@@ -260,12 +271,12 @@ object SymbianUi {
         var r = 0.0; var g = 0.0; var b = 0.0; var weight = 0.0
         val stepX = (bmp.width / 32).coerceAtLeast(1)
         val stepY = (bmp.height / 32).coerceAtLeast(1)
+        val hsv = FloatArray(3)
         var y = 0
         while (y < bmp.height) {
             var x = 0
             while (x < bmp.width) {
                 val pixel = bmp.getPixel(x, y)
-                val hsv = FloatArray(3)
                 Color.colorToHSV(pixel, hsv)
                 val w = 0.2 + hsv[1] * (1.0 - kotlin.math.abs(hsv[2] - 0.5f))
                 r += Color.red(pixel) * w
@@ -367,14 +378,7 @@ object SymbianUi {
         typeface = if (style == Style.WIN95) {
             pixelTypeface(context)
         } else {
-            Typeface.create(
-                "sans-serif",
-                if (bold) {
-                    Typeface.BOLD
-                } else {
-                    Typeface.NORMAL
-                }
-            )
+            if (bold) sansBold else sansNormal
         }
         if (style == Style.WIN95) {
             paint.isAntiAlias = false
@@ -559,6 +563,15 @@ object SymbianUi {
 
     /** Fond de sélection + texte lisible dessus, dans tous les thèmes. */
     fun highlightRow(view: android.view.View, selected: Boolean) {
+        // Navigation au clavier : seule la sélection change, pas le
+        // thème. Ne recréer le drawable et ne retraverser l'arbre que
+        // pour les vues dont l'état visuel change vraiment.
+        var sig = if (selected) 1 else 0
+        sig = sig * 31 + style.ordinal
+        sig = sig * 31 + TEXT
+        sig = sig * 31 + HIGHLIGHT
+        if (highlightState[view] == sig) return
+        highlightState[view] = sig
         view.background = itemDrawable(selected)
         fun apply(v: android.view.View) {
             if (v is TextView && v.tag != "notification-badge") {
@@ -685,6 +698,25 @@ object SymbianUi {
      * fond que dans le mode "retro".
      */
     fun applyWallpaper(context: Context, prefs: Prefs, imageView: ImageView) {
+        // Même fond déjà appliqué à cette vue : ne pas reposer le
+        // bitmap (invalidait tout l'écran à chaque retour accueil).
+        val appliedKey = when (prefs.wallpaperMode) {
+            "solid" -> "solid/${prefs.wallpaperColor}"
+            "image" -> {
+                val file = wallpaperFile(context)
+                if (file.exists()) {
+                    "image/${file.lastModified()}/${file.length()}/" +
+                        prefs.wallpaperFit
+                } else {
+                    "retro/$style"
+                }
+            }
+            "system" -> "system/${prefs.wallpaperFit}/" +
+                (systemWallpaperDrawable(context)?.hashCode() ?: 0)
+            else -> "retro/$style"
+        }
+        if (imageView.tag == appliedKey) return
+        imageView.tag = appliedKey
         when (prefs.wallpaperMode) {
             "system" -> {
                 val drawable = systemWallpaperDrawable(context)
@@ -714,7 +746,10 @@ object SymbianUi {
                     key == wallpaperCacheKey -> wallpaperCache
                     // Pas de recycle() de l'ancien fond : un autre écran
                     // peut encore l'afficher (crash au dessin sinon).
-                    else -> decodeSampled(file, 960).also {
+                    // 720 : résultat <= 1440 px par dimension, largement
+                    // assez pour l'écran 540x960, jusqu'à ~3 Mo de RAM
+                    // en moins qu'avec 960 sur une photo 1080x1920.
+                    else -> decodeSampled(file, 720).also {
                         // Ne pas mettre un échec en cache : si le
                         // fichier est réparé ou remplacé, le prochain
                         // affichage doit réessayer.
@@ -1090,11 +1125,11 @@ class BatteryView(context: Context) : android.view.View(context) {
 class ValueSliderView(context: android.content.Context) : android.view.View(context) {
     var fraction: Float = 0f
         set(value) {
-            field = if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
-            invalidate()
+            val v = if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
+            if (v != field) { field = v; invalidate() }
         }
     var highlighted: Boolean = false
-        set(value) { field = value; invalidate() }
+        set(value) { if (value != field) { field = value; invalidate() } }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {

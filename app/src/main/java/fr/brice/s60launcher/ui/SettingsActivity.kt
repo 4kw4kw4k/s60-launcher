@@ -226,6 +226,14 @@ class SettingsActivity : Activity() {
                     Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
                 }
             },
+            Item(
+                "Type de réseau (4G/3G)",
+                if (NetworkStatus.hasPhonePermission(this)) {
+                    "Autorisé"
+                } else {
+                    "À autoriser"
+                }
+            ) { requestPhonePermission() },
             Item("Launcher par défaut", "Définir…") { requestHomeRole() },
             Item("Aide : touches physiques", "") { showHelp() },
             Item("À propos", "S60 Launcher " + appVersion()) { showAbout() },
@@ -753,6 +761,23 @@ class SettingsActivity : Activity() {
         ""
     }
 
+    /**
+     * Autorisation du type de réseau : sans elle, Android renvoie un
+     * type inconnu et le signe 4G/3G ne peut pas s'afficher à côté de
+     * l'opérateur. Entrée manuelle au clavier, jamais de relance en
+     * boucle depuis l'accueil.
+     */
+    private fun requestPhonePermission() {
+        if (NetworkStatus.hasPhonePermission(this)) {
+            showAbout()
+            return
+        }
+        requestPermissions(
+            arrayOf(android.Manifest.permission.READ_PHONE_STATE),
+            REQUEST_PHONE
+        )
+    }
+
     private fun showAbout() {
         SymbianUi.alert(this)
             .setTitle("S60 Launcher " + appVersion())
@@ -763,7 +788,8 @@ class SettingsActivity : Activity() {
                     "CPU moyen du launcher depuis son démarrage : " +
                     processCpuPercent() + " % d'un cœur\n" +
                     "Jauge CPU : " + cpuGaugeLabel() +
-                    "\nSource CPU : " + SystemStats.cpuSource
+                    "\nSource CPU : " + SystemStats.cpuSource +
+                    "\n\n" + NetworkStatus.diagnostic(this)
             )
             .setPositiveButton("OK", null)
             .show()
@@ -818,6 +844,22 @@ class SettingsActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_PHONE) {
+            prefs.phonePermissionAsked = true
+            val granted = grantResults.firstOrNull() ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            Toast.makeText(
+                this,
+                if (granted) {
+                    "Type de réseau autorisé : le 4G/3G s'affichera " +
+                        "à côté de l'opérateur"
+                } else {
+                    "Refusé : pas de signe 4G/3G sans cette autorisation"
+                },
+                Toast.LENGTH_LONG
+            ).show()
+            rebuildItems()
+        }
         if (requestCode == REQUEST_LOCATION) {
             if (grantResults.firstOrNull() ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -975,6 +1017,7 @@ class SettingsActivity : Activity() {
 
     companion object {
         private const val REQUEST_WALLPAPER = 41
+        private const val REQUEST_PHONE = 45
         private const val REQUEST_LOCATION = 44
         private const val MAX_WALLPAPER_BYTES = 32L * 1024 * 1024
         private const val REQUEST_HOME_ROLE = 43

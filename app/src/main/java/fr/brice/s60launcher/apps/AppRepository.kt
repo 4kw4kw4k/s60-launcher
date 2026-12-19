@@ -1,8 +1,10 @@
 package fr.brice.s60launcher.apps
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
@@ -24,6 +26,10 @@ data class AppEntry(
 /** Détection des applications lançables, lancement et résolution des icônes. */
 class AppRepository(private val context: Context) {
     private val appContext = context.applicationContext
+
+    init {
+        ensurePackageReceiver(appContext)
+    }
     private val pm: PackageManager = appContext.packageManager
     private val prefs = Prefs(appContext)
     private var cachedPack: String? = null
@@ -35,7 +41,7 @@ class AppRepository(private val context: Context) {
         synchronized(appsLock) {
             val cached = cachedApps
             if (cached != null && cachedAppsOrderKey == orderKey &&
-                now - cachedAppsAt < 20_000L) return cached
+                now - cachedAppsAt < 60_000L) return cached
         }
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved = try {
@@ -250,6 +256,47 @@ class AppRepository(private val context: Context) {
         @Volatile private var cachedApps: List<AppEntry>? = null
         @Volatile private var cachedAppsAt = 0L
         @Volatile private var cachedAppsOrderKey = 0
+
+        // Installation / désinstallation / mise à jour d'une app :
+        // invalider les caches tout de suite au lieu de re-sonder
+        // PackageManager toutes les 20 s à chaque retour accueil.
+        // Récepteur dynamique pour la vie du processus (un launcher
+        // vit longtemps, c'est voulu), aucun service ni wake lock.
+        @Volatile private var packageReceiverRegistered = false
+
+        private fun ensurePackageReceiver(appContext: Context) {
+            if (packageReceiverRegistered) return
+            synchronized(appsLock) {
+                if (packageReceiverRegistered) return
+                try {
+                    val receiver = object : BroadcastReceiver() {
+                        override fun onReceive(
+                            context: Context?,
+                            intent: Intent?
+                        ) {
+                            synchronized(appsLock) { cachedApps = null }
+                            synchronized(iconLock) { iconCache.clear() }
+                        }
+                    }
+                    val filter = IntentFilter().apply {
+                        addAction(Intent.ACTION_PACKAGE_ADDED)
+                        addAction(Intent.ACTION_PACKAGE_REMOVED)
+                        addAction(Intent.ACTION_PACKAGE_REPLACED)
+                        addDataScheme("package")
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        appContext.registerReceiver(
+                            receiver, filter, Context.RECEIVER_EXPORTED
+                        )
+                    } else {
+                        appContext.registerReceiver(receiver, filter)
+                    }
+                    packageReceiverRegistered = true
+                } catch (_: Exception) {
+                    // Sans récepteur, le TTL de 60 s reste le filet.
+                }
+            }
+        }
     }
 
     /** Composant par défaut pour une intention système (téléphone, SMS, photo…). */

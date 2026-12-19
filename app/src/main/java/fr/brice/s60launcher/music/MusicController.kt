@@ -29,14 +29,21 @@ class MusicController(private val context: Context) {
     private var controller: MediaController? = null
     private var cachedArtKey: String? = null
     private var cachedArt: Bitmap? = null
+    private var accessGrantedCached = false
 
     fun hasNotificationAccess(): Boolean {
+        // Relu à chaque sondage musique : un accès accordé ne se
+        // révoque presque jamais, on le met en cache. Un accès refusé
+        // est revérifié à chaque fois pour réagir dès l'autorisation.
+        if (accessGrantedCached) return true
         val enabled = Settings.Secure.getString(
             context.contentResolver, "enabled_notification_listeners"
         ) ?: return false
-        return enabled.split(':').any {
+        val granted = enabled.split(':').any {
             ComponentName.unflattenFromString(it)?.packageName == context.packageName
         }
+        if (granted) accessGrantedCached = true
+        return granted
     }
 
     /** Rafraîchit la session active et retourne les infos, ou null si rien ne joue / pas d'accès. */
@@ -50,6 +57,9 @@ class MusicController(private val context: Context) {
                 ComponentName(context, MediaNotificationListener::class.java)
             ) ?: emptyList()
         } catch (_: SecurityException) {
+            // Accès révoqué entre-temps : oublier le cache positif
+            // pour reproposer l'autorisation.
+            accessGrantedCached = false
             emptyList()
         } catch (_: Exception) {
             emptyList()
@@ -77,8 +87,10 @@ class MusicController(private val context: Context) {
                 ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             val shrunk = raw?.let {
                 val max = maxOf(it.width, it.height)
-                if (max <= 192) it else {
-                    val scale = 192f / max
+                // Affichée en 52 dp (~104 px) : 144 px suffit, moins
+                // de RAM qu'en 192 sur 1 Go.
+                if (max <= 144) it else {
+                    val scale = 144f / max
                     Bitmap.createScaledBitmap(it,
                         (it.width * scale).toInt().coerceAtLeast(1),
                         (it.height * scale).toInt().coerceAtLeast(1), true)

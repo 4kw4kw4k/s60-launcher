@@ -11,8 +11,8 @@ android {
         applicationId "fr.brice.s60launcher"
         minSdk 29
         targetSdk 34
-        versionCode 67
-        versionName "1.7.30"
+        versionCode 68
+        versionName "1.7.31"
     }
 
     buildTypes {

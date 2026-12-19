@@ -36,10 +36,20 @@ class MediaNotificationListener : NotificationListenerService() {
         notificationCount = 0
         items = emptyList()
         badgeCounts = emptyMap()
+        lastSignature = null
+        labelCache.clear()
+        iconCache.clear()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
+
+    // Signature du dernier instantané : le sondage de l'écran
+    // Notifications (3 s) et chaque publication reconstruisaient
+    // toutes les icônes et libellés même sans aucun changement.
+    private var lastSignature: Long? = null
+    private val labelCache = mutableMapOf<String, String>()
+    private val iconCache = LinkedHashMap<String, Drawable?>(16, 0.75f, true)
 
     fun refresh() {
         val active = try {
@@ -47,6 +57,29 @@ class MediaNotificationListener : NotificationListenerService() {
         } catch (_: Exception) {
             emptyList()
         }
+        // Signature sur tout ce qui s'affiche ou se compte : clé,
+        // horodatage, titre/texte (une notification de progression se
+        // met à jour sans changer d'horodatage), effaçable, ongoing.
+        var signature = active.size.toLong()
+        for (sbn in active) {
+            val extras = sbn.notification.extras
+            signature = signature * 31 + sbn.key.hashCode()
+            signature = signature * 31 + sbn.postTime
+            signature = signature * 31 +
+                (extras.getCharSequence(Notification.EXTRA_TITLE)
+                    ?.hashCode() ?: 0)
+            signature = signature * 31 +
+                (extras.getCharSequence(Notification.EXTRA_TEXT)
+                    ?.hashCode() ?: 0)
+            signature = signature * 31 +
+                (extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+                    ?.hashCode() ?: 0)
+            signature = signature * 31 + sbn.notification.flags
+            signature = signature * 31 + if (sbn.isClearable) 1 else 0
+            signature = signature * 31 + if (sbn.isOngoing) 1 else 0
+        }
+        if (signature == lastSignature) return
+        lastSignature = signature
         val sorted = active
             .filter { (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
             .sortedByDescending { it.postTime }
@@ -59,7 +92,7 @@ class MediaNotificationListener : NotificationListenerService() {
         // non effaçables (cas de DPAD SMS), on exclut les services
         // persistants (ongoing, musique), et un résumé de groupe ne
         // compte que si ses enfants sont absents (pas de doublon).
-        badgeCounts = active
+        val badges = active
             .filter { !it.isOngoing && it.packageName != packageName &&
                 it.notification.category != Notification.CATEGORY_TRANSPORT &&
                 it.notification.category != Notification.CATEGORY_SERVICE }
@@ -71,6 +104,9 @@ class MediaNotificationListener : NotificationListenerService() {
                 if (children > 0) children else list.size
             }
             .filterValues { it > 0 }
+        // Référence stable si le contenu ne change pas : l'accueil
+        // compare les pastilles chaque seconde.
+        if (badges != badgeCounts) badgeCounts = badges
     }
 
     private fun toItem(sbn: StatusBarNotification): NotifItem {
@@ -82,21 +118,16 @@ class MediaNotificationListener : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
             ?: ""
-        val appLabel = try {
-            packageManager.getApplicationLabel(
-                packageManager.getApplicationInfo(sbn.packageName, 0)
-            ).toString()
-        } catch (_: Exception) {
-            sbn.packageName
+        val appLabel = labelCache.getOrPut(sbn.packageName) {
+            try {
+                packageManager.getApplicationLabel(
+                    packageManager.getApplicationInfo(sbn.packageName, 0)
+                ).toString()
+            } catch (_: Exception) {
+                sbn.packageName
+            }
         }
-        val icon = try {
-            shrinkIcon(
-                sbn.notification.smallIcon?.loadDrawable(this)
-                    ?: packageManager.getApplicationIcon(sbn.packageName)
-            )
-        } catch (_: Exception) {
-            null
-        }
+        val icon = cachedIcon(sbn)
         return NotifItem(
             key = sbn.key,
             packageName = sbn.packageName,
@@ -108,6 +139,46 @@ class MediaNotificationListener : NotificationListenerService() {
             contentIntent = sbn.notification.contentIntent,
             icon = icon
         )
+    }
+
+    /**
+     * Icône en cache par package + ressource : loadDrawable() et
+     * getApplicationIcon() sont des IPC coûteux refaits à chaque
+     * publication. Copie mutée à chaque usage, un Drawable partagé
+     * entre lignes verrait ses bornes écrasées. Cache borné à 32.
+     */
+    private fun cachedIcon(sbn: StatusBarNotification): Drawable? {
+        val small = sbn.notification.smallIcon
+        val key = if (small != null &&
+            small.type == android.graphics.drawable.Icon.TYPE_RESOURCE
+        ) {
+            sbn.packageName + "|" + small.resPackage + "|" + small.resId
+        } else if (small == null) {
+            sbn.packageName + "|app"
+        } else {
+            // Icône bitmap/URI propre à cette notification : pas de cache.
+            return try {
+                shrinkIcon(small.loadDrawable(this))
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (!iconCache.containsKey(key)) {
+            iconCache[key] = try {
+                shrinkIcon(
+                    small?.loadDrawable(this)
+                        ?: packageManager.getApplicationIcon(sbn.packageName)
+                )
+            } catch (_: Exception) {
+                null
+            }
+            while (iconCache.size > 32) {
+                val eldest = iconCache.keys.firstOrNull() ?: break
+                iconCache.remove(eldest)
+            }
+        }
+        val cached = iconCache[key]
+        return cached?.constantState?.newDrawable()?.mutate() ?: cached
     }
 
     /** Réduit une icône bitmap démesurée fournie par une autre app. */
