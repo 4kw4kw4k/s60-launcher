@@ -68,14 +68,9 @@ class GaugeView(context: Context, private val kind: GaugeKind) : View(context) {
         }
         trackPaint.strokeWidth = stroke
         arcPaint.strokeWidth = stroke
-        val lightTheme = SymbianUi.style == SymbianUi.Style.WIN95 ||
-            SymbianUi.style == SymbianUi.Style.MAC
-        trackPaint.color = when {
-            lightTheme -> 0xFF8A8A8A.toInt()
-            else -> 0x66FFFFFF
-        }
-        iconPaint.color = SymbianUi.TEXT
-        fillPaint.color = SymbianUi.TEXT
+        trackPaint.color = (0x66 shl 24) or (SymbianUi.PANEL_TEXT and 0xFFFFFF)
+        iconPaint.color = SymbianUi.PANEL_TEXT
+        fillPaint.color = SymbianUi.PANEL_TEXT
         canvas.drawArc(rect, 0f, 360f, false, trackPaint)
         if (percent >= 0) {
             arcPaint.color = when {
@@ -84,7 +79,13 @@ class GaugeView(context: Context, private val kind: GaugeKind) : View(context) {
                 else -> when (SymbianUi.style) {
                     SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
                     SymbianUi.Style.MAC -> 0xFF2E6FD8.toInt()
-                    else -> SymbianUi.BLUE_MID
+                    // Arc visible même si la palette dérivée du fond
+                    // donne un panneau de même teinte claire.
+                    else -> if (
+                        SymbianUi.contrastRatio(
+                            SymbianUi.BLUE_MID, SymbianUi.PANEL_TEXT
+                        ) >= 2.5
+                    ) SymbianUi.BLUE_MID else SymbianUi.PANEL_TEXT
                 }
             }
             canvas.drawArc(rect, -90f, percent * 3.6f, false, arcPaint)

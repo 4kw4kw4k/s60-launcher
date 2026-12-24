@@ -55,6 +55,42 @@ object SymbianUi {
     var TEXT_DIM = 0xFFC7DCEF.toInt(); private set
     var PANEL = 0xB30A2A4D.toInt(); private set
 
+    // Texte des surfaces internes (sélection D-pad, panneaux, barres) :
+    // noir ou blanc selon la luminance réelle des couleurs de surface
+    // dérivées du fond, jamais blanc forcé. Un fond jaune donne une
+    // surbrillance jaune pâle : le texte y passe en noir. Les couleurs
+    // de surface sont en outre ajustées (assombries ou éclaircies)
+    // jusqu'à un contraste WCAG d'au moins 4,5:1 sur tout le dégradé.
+    var SELECTED_TEXT = Color.WHITE; private set
+    var SELECTED_TEXT_DIM = 0xFFF2F2F2.toInt(); private set
+    var PANEL_TEXT = Color.WHITE; private set
+    var PANEL_TEXT_DIM = 0xFFF2F2F2.toInt(); private set
+    var PANEL_FOCUSED_TEXT = Color.WHITE; private set
+    var PANEL_FOCUSED_TEXT_DIM = 0xFFF2F2F2.toInt(); private set
+    var BAR_TEXT = Color.WHITE; private set
+    var BAR_TEXT_DIM = 0xFFF2F2F2.toInt(); private set
+    private var selectionColors = intArrayOf(HIGHLIGHT, HIGHLIGHT)
+    private var panelColors = intArrayOf(PANEL, PANEL)
+    private var panelFocusedColors = intArrayOf(BLUE, BLUE)
+    private var barColors = intArrayOf(BLUE_MID, BLUE)
+
+    // Texte posé directement sur le fond d'écran (heure, date, météo,
+    // libellés des favoris) : noir ou blanc selon la luminance réelle
+    // du fond échantillonnée par refreshTheme(), jamais la couleur du
+    // thème seule. HOME_SCRIM est la plaque semi-opaque posée derrière
+    // ces zones quand le fond est trop hétérogène pour qu'une seule
+    // couleur de texte reste lisible partout ; transparente sinon.
+    var HOME_TEXT = Color.WHITE; private set
+    var HOME_TEXT_DIM = 0xFFF2F2F2.toInt(); private set
+    var HOME_SCRIM = Color.TRANSPARENT; private set
+    // Fond globalement clair : les panneaux et voiles semi-transparents
+    // sont renforcés pour que leur texte reste lisible dessus.
+    var wallpaperIsLight = false; private set
+    // Clé du dernier calcul de contraste : l'accueil se reconstruit
+    // quand elle change, même si la couleur dominante du fond (donc
+    // la palette) n'a pas bougé.
+    var homeContrastKey: String? = null; private set
+
     private var themeBase: Int? = null
     private var pixelFont: Typeface? = null
     // Typeface.create() à chaque texte créé : deux instances suffisent.
@@ -104,9 +140,32 @@ object SymbianUi {
             4 -> Style.NATIVE
             else -> Style.AERO
         }
-        if (baseColor == themeBase && newStyle == style) return false
+        // La clé de contraste suit le fond réel (fichier image, couleur
+        // unie, cadrage) : changer de photo pour une autre de même
+        // teinte dominante mais claire au lieu de sombre doit quand
+        // même recalculer la couleur du texte d'accueil. Pour le fond
+        // système, seule la couleur dominante est stable entre deux
+        // retours à l'accueil (pas d'identifiant avant l'API 24).
+        val contrastKey = when (prefs.wallpaperMode) {
+            "solid" -> "solid/${prefs.wallpaperColor}/$newStyle"
+            "image" -> {
+                val file = wallpaperFile(context)
+                if (file.exists()) {
+                    "image/${file.lastModified()}/${file.length()}/" +
+                        "${prefs.wallpaperFit}/$newStyle"
+                } else {
+                    "retro/$newStyle"
+                }
+            }
+            "system" -> "system/$baseColor/${prefs.wallpaperFit}/$newStyle"
+            else -> "retro/$newStyle"
+        }
+        if (baseColor == themeBase && newStyle == style &&
+            contrastKey == homeContrastKey
+        ) return false
         themeBase = baseColor
         style = newStyle
+        homeContrastKey = contrastKey
         val hsv = FloatArray(3)
         Color.colorToHSV(baseColor, hsv)
         val hue = hsv[0]
@@ -177,6 +236,8 @@ object SymbianUi {
                 PANEL = (0x8C shl 24) or (shade(sat, 0.38f) and 0xFFFFFF)
             }
         }
+        computeHomeContrast(context, prefs)
+        computeSurfaceContrast()
         // Ne jamais recycler ces bitmaps : des écrans en arrière-plan
         // (accueil sous les réglages) les affichent encore et Android
         // crashe au dessin d'un bitmap recyclé. On lâche les références,
@@ -184,6 +245,277 @@ object SymbianUi {
         retroCache = null
         wallpaperCache = null; wallpaperCacheKey = null
         return true
+    }
+
+    /** Luminance relative WCAG d'une couleur (0 = noir, 1 = blanc). */
+    private fun relativeLuminance(color: Int): Double {
+        fun channel(value: Int): Double {
+            val c = value / 255.0
+            return if (c <= 0.03928) c / 12.92
+            else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(Color.red(color)) +
+            0.7152 * channel(Color.green(color)) +
+            0.0722 * channel(Color.blue(color))
+    }
+
+    /** Contraste WCAG entre deux couleurs opaques (1 à 21). */
+    fun contrastRatio(a: Int, b: Int): Double {
+        val la = relativeLuminance(a)
+        val lb = relativeLuminance(b)
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+    }
+
+    private fun mixAlpha(color: Int, other: Int, ratio: Float): Int {
+        fun channel(shift: Int): Int {
+            val a = (color shr shift) and 0xFF
+            val b = (other shr shift) and 0xFF
+            return (a + (b - a) * ratio).toInt().coerceIn(0, 255)
+        }
+        return (Color.alpha(color) shl 24) or
+            (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+
+    /** Couleur effective d'une surface semi-transparente sur un fond. */
+    private fun composite(color: Int, backdrop: Int): Int {
+        val alpha = Color.alpha(color) / 255f
+        fun channel(shift: Int): Int {
+            val fg = (color shr shift) and 0xFF
+            val bg = (backdrop shr shift) and 0xFF
+            return (fg * alpha + bg * (1f - alpha)).toInt().coerceIn(0, 255)
+        }
+        return Color.rgb(channel(16), channel(8), channel(0))
+    }
+
+    /**
+     * Surface lisible : choisit noir ou blanc selon la luminance des
+     * couleurs effectives (dégradé composé sur les fonds possibles),
+     * puis assombrit ou éclaircit la surface par pas jusqu'à 4,6:1
+     * partout. Retourne les couleurs ajustées et la couleur de texte.
+     */
+    private fun readableSurface(
+        raw: IntArray, backdrops: List<Int>
+    ): Pair<IntArray, Int> {
+        fun minContrast(colors: IntArray, text: Int): Double =
+            colors.flatMap { c -> backdrops.map { composite(c, it) } }
+                .minOf { contrastRatio(it, text) }
+        var colors = raw.copyOf()
+        val blackScore = minContrast(colors, Color.BLACK)
+        val whiteScore = minContrast(colors, Color.WHITE)
+        val text = if (blackScore >= whiteScore) Color.BLACK else Color.WHITE
+        val target = if (text == Color.BLACK) Color.WHITE else Color.BLACK
+        var steps = 0
+        while (minContrast(colors, text) < 4.6 && steps < 24) {
+            colors = colors.map { mixAlpha(it, target, 0.10f) }.toIntArray()
+            steps++
+        }
+        return colors to text
+    }
+
+    /** Variante atténuée gardant au moins 4,5:1 sur la surface. */
+    private fun dimOnSurface(
+        text: Int, colors: IntArray, backdrops: List<Int>
+    ): Int {
+        for (ratio in floatArrayOf(0.22f, 0.14f, 0.07f)) {
+            val dim = mixAlpha(text, colors[0], ratio)
+            val worst = colors.flatMap { c -> backdrops.map { composite(c, it) } }
+                .minOf { contrastRatio(it, dim) }
+            if (worst >= 4.5) return dim
+        }
+        return text
+    }
+
+    /**
+     * Couleurs de texte des écrans internes, recalculées à chaque
+     * changement de palette : sélection, panneaux (focus ou non) et
+     * barres. C'est ce qui manquait à l'écran Notifications : la
+     * surbrillance dérivée d'un fond jaune restait claire avec un
+     * texte blanc forcé.
+     */
+    private fun computeSurfaceContrast() {
+        // Fonds possibles sous les panneaux semi-transparents : écran
+        // interne et, sur l'accueil, photo claire ou sombre.
+        val backdrops = listOf(
+            screenBackground(),
+            if (wallpaperIsLight) Color.WHITE else Color.BLACK
+        )
+        val selectionRaw = when (style) {
+            Style.WIN95 -> intArrayOf(0xFF000080.toInt(), 0xFF000080.toInt())
+            Style.MAC -> intArrayOf(0xFF3A7BD5.toInt(), 0xFF1F5FC0.toInt())
+            Style.NATIVE -> intArrayOf(HIGHLIGHT, HIGHLIGHT)
+            Style.FLAT -> intArrayOf(HIGHLIGHT, HIGHLIGHT)
+            Style.AERO -> intArrayOf(mix(HIGHLIGHT, Color.WHITE, 0.15f), HIGHLIGHT)
+        }
+        val (sel, selText) = readableSurface(selectionRaw, listOf(Color.BLACK))
+        selectionColors = sel
+        SELECTED_TEXT = selText
+        SELECTED_TEXT_DIM = dimOnSurface(selText, sel, listOf(Color.BLACK))
+
+        val panelRaw = when (style) {
+            Style.MAC -> intArrayOf(Color.WHITE, 0xFFE8EDF2.toInt())
+            Style.WIN95 -> intArrayOf(0xFFC0C0C0.toInt(), 0xFFC0C0C0.toInt())
+            Style.NATIVE -> intArrayOf(
+                withAlpha(PANEL, 0xF2), withAlpha(PANEL, 0xF2)
+            )
+            Style.FLAT -> intArrayOf(withAlpha(PANEL, 0xF2), withAlpha(PANEL, 0xF2))
+            Style.AERO -> intArrayOf(
+                withAlpha(mix(BLUE, Color.WHITE, 0.22f), 0xF2),
+                withAlpha(BLUE_DARK, 0xF2)
+            )
+        }
+        val (panel, panelText) = readableSurface(panelRaw, backdrops)
+        panelColors = panel
+        PANEL_TEXT = panelText
+        PANEL_TEXT_DIM = dimOnSurface(panelText, panel, backdrops)
+
+        val focusedRaw = when (style) {
+            Style.MAC -> intArrayOf(0xFFDCE9F7.toInt(), 0xFFB9D2EE.toInt())
+            Style.WIN95 -> intArrayOf(0xFFC0C0C0.toInt(), 0xFFC0C0C0.toInt())
+            Style.NATIVE -> intArrayOf(0xFF263238.toInt(), 0xFF263238.toInt())
+            Style.FLAT -> intArrayOf(BLUE, BLUE)
+            Style.AERO -> intArrayOf(
+                withAlpha(mix(BLUE_MID, Color.WHITE, 0.25f), 0xF2),
+                withAlpha(BLUE, 0xF2)
+            )
+        }
+        val (focused, focusedText) = readableSurface(focusedRaw, backdrops)
+        panelFocusedColors = focused
+        PANEL_FOCUSED_TEXT = focusedText
+        PANEL_FOCUSED_TEXT_DIM = dimOnSurface(focusedText, focused, backdrops)
+
+        val barRaw = when (style) {
+            Style.MAC -> intArrayOf(
+                0xFFF4F6F8.toInt(), 0xFFD8DEE4.toInt(), 0xFFB9C2CB.toInt()
+            )
+            Style.WIN95 -> intArrayOf(0xFFC0C0C0.toInt(), 0xFFC0C0C0.toInt())
+            Style.NATIVE -> intArrayOf(0xFF161616.toInt(), 0xFF161616.toInt())
+            Style.FLAT -> intArrayOf(BLUE_DARK, BLUE_DARK)
+            Style.AERO -> intArrayOf(mix(BLUE_MID, Color.WHITE, 0.18f), BLUE_MID)
+        }
+        val (bar, barText) = readableSurface(barRaw, listOf(Color.BLACK))
+        barColors = bar
+        BAR_TEXT = barText
+        BAR_TEXT_DIM = dimOnSurface(barText, bar, listOf(Color.BLACK))
+    }
+
+    /**
+     * Choisit la couleur du texte d'accueil posé sur le fond.
+     *
+     * La zone échantillonnée est le haut de l'image (heure, météo,
+     * favoris), sur une grille bornée : coût négligeable sur 1 Go.
+     * Texte blanc si au moins 90 % des pixels échantillonnés lui
+     * donnent un contraste WCAG d'au moins 4,5:1, texte noir dans le
+     * cas symétrique. Entre les deux (photo multicolore, fond moyen),
+     * aucune couleur seule ne suffit : plaque semi-opaque claire ou
+     * sombre selon la luminance moyenne, assez dense pour que le
+     * texte garde 4,5:1 même sur le pixel le plus défavorable.
+     */
+    private fun computeHomeContrast(context: Context, prefs: Prefs) {
+        var darkFrac = 1.0
+        var lightFrac = 0.0
+        var meanLum = 0.0
+        fun fromBitmap(bmp: Bitmap) {
+            if (bmp.width <= 0 || bmp.height <= 0) return
+            // Haut de l'image : c'est là que vivent heure et favoris.
+            // Le cadrage réel (crop/fit) déplace un peu la zone, la
+            // plaque couvre les cas où l'échantillon serait optimiste.
+            val zoneHeight = (bmp.height * 0.45f).toInt().coerceAtLeast(1)
+            val stepX = (bmp.width / 48).coerceAtLeast(1)
+            val stepY = (zoneHeight / 48).coerceAtLeast(1)
+            var dark = 0; var light = 0; var total = 0; var sum = 0.0
+            var y = 0
+            while (y < zoneHeight) {
+                var x = 0
+                while (x < bmp.width) {
+                    val lum = relativeLuminance(bmp.getPixel(x, y))
+                    // Contraste 4,5:1 : blanc si L <= 0,183, noir si
+                    // L >= 0,175 (formule WCAG des deux côtés).
+                    if (lum <= 0.183) dark++
+                    if (lum >= 0.175) light++
+                    sum += lum
+                    total++
+                    x += stepX
+                }
+                y += stepY
+            }
+            if (total > 0) {
+                darkFrac = dark.toDouble() / total
+                lightFrac = light.toDouble() / total
+                meanLum = sum / total
+            }
+        }
+        when (prefs.wallpaperMode) {
+            "solid" -> {
+                val lum = relativeLuminance(prefs.wallpaperColor)
+                darkFrac = if (lum <= 0.183) 1.0 else 0.0
+                lightFrac = if (lum >= 0.175) 1.0 else 0.0
+                meanLum = lum
+            }
+            "image" -> {
+                val file = wallpaperFile(context)
+                val bmp = if (file.exists()) decodeSampled(file, 64) else null
+                if (bmp != null) {
+                    fromBitmap(bmp)
+                    bmp.recycle()
+                } else {
+                    fromBitmap(retroWallpaper(120, 200))
+                }
+            }
+            "system" -> {
+                val bmp = (systemWallpaperDrawable(context) as? BitmapDrawable)
+                    ?.bitmap
+                if (bmp != null) fromBitmap(bmp)
+                else fromBitmap(retroWallpaper(120, 200))
+            }
+            else -> fromBitmap(retroWallpaper(120, 200))
+        }
+        wallpaperIsLight = lightFrac > 0.5 || meanLum > 0.25
+        when {
+            darkFrac >= 0.90 -> {
+                HOME_TEXT = Color.WHITE
+                HOME_TEXT_DIM = 0xFFF2F2F2.toInt()
+                HOME_SCRIM = Color.TRANSPARENT
+            }
+            lightFrac >= 0.90 -> {
+                HOME_TEXT = Color.BLACK
+                HOME_TEXT_DIM = 0xFF262626.toInt()
+                HOME_SCRIM = Color.TRANSPARENT
+            }
+            meanLum >= 0.20 -> {
+                // Fond hétérogène plutôt clair : plaque blanche dense,
+                // texte noir. Alpha 0xC2 : même sur un pixel noir, le
+                // fond effectif reste assez clair pour 4,5:1.
+                HOME_TEXT = Color.BLACK
+                HOME_TEXT_DIM = 0xFF262626.toInt()
+                HOME_SCRIM = 0xC2FFFFFF.toInt()
+            }
+            else -> {
+                // Fond hétérogène plutôt sombre : plaque noire dense,
+                // texte blanc, même garantie sur un pixel blanc.
+                HOME_TEXT = Color.WHITE
+                HOME_TEXT_DIM = 0xFFF2F2F2.toInt()
+                HOME_SCRIM = 0xB8000000.toInt()
+            }
+        }
+    }
+
+    /**
+     * Plaque derrière heure/favoris quand le fond est hétérogène.
+     * Null quand une couleur de texte seule suffit : l'identité du
+     * thème et la photo restent alors intactes.
+     */
+    fun homeScrimDrawable(): Drawable? {
+        if (HOME_SCRIM == Color.TRANSPARENT) return null
+        val radius = when (style) {
+            Style.WIN95 -> 0f
+            Style.NATIVE -> 4f
+            Style.AERO -> 18f
+            else -> 14f
+        }
+        return flatDrawable(
+            HOME_SCRIM, radius,
+            if (HOME_TEXT == Color.BLACK) 0x33000000 else 0x33FFFFFF
+        )
     }
 
     /** Couleur dominante approximative de l'image de fond (moyenne pondérée). */
@@ -243,12 +575,23 @@ object SymbianUi {
     fun systemWallpaperDrawable(context: Context): Drawable? {
         return try {
             val manager = WallpaperManager.getInstance(context)
-            val id = try {
-                manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
-            } catch (_: Exception) {
+            // getWallpaperId() date de l'API 24 : avant, clé par
+            // tranche de 30 s pour ne pas servir un fond périmé
+            // après un changement dans Datafolder.
+            val id = if (android.os.Build.VERSION.SDK_INT >= 24) {
+                try {
+                    manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+                } catch (_: Exception) {
+                    -1
+                }
+            } else {
                 -1
             }
-            val key = "system/$id"
+            val key = if (id >= 0) {
+                "system/$id"
+            } else {
+                "system/legacy/" + (System.currentTimeMillis() / 30000L)
+            }
             if (key == systemWallpaperCacheKey) {
                 systemWallpaperCache
             } else {
@@ -307,9 +650,13 @@ object SymbianUi {
     fun overlayColor(): Int = when (style) {
         Style.WIN95 -> 0xE6C0C0C0.toInt()
         Style.MAC -> 0xE6E8EDF2.toInt()
-        Style.FLAT -> (0x73 shl 24) or (BLUE_DARK and 0xFFFFFF)
+        // Voile du menu App : renforcé sur fond clair, sinon le texte
+        // blanc des libellés se perd dans la photo.
+        Style.FLAT -> ((if (wallpaperIsLight) 0xB3 else 0x73) shl 24) or
+            (BLUE_DARK and 0xFFFFFF)
         Style.NATIVE -> 0xD9121212.toInt()
-        Style.AERO -> (0x4D shl 24) or (BLUE_DARK and 0xFFFFFF)
+        Style.AERO -> ((if (wallpaperIsLight) 0xB3 else 0x4D) shl 24) or
+            (BLUE_DARK and 0xFFFFFF)
     }
 
     /** Applique la luminosité choisie dans le launcher, sans permission. */
@@ -374,6 +721,9 @@ object SymbianUi {
         text = value
         textSize = sizeSp
         setTextColor(color)
+        // Marqueur lu par highlightRow/applyPanel/applyBar pour
+        // appliquer la variante atténuée adaptée à la surface.
+        if (color == TEXT_DIM || color == HOME_TEXT_DIM) tag = "dim-text"
         this.gravity = gravity
         typeface = if (style == Style.WIN95) {
             pixelTypeface(context)
@@ -454,85 +804,109 @@ object SymbianUi {
         }
 
     fun barDrawable(): Drawable = when (style) {
+        Style.WIN95 -> BevelDrawable(barColors[0])
+        Style.NATIVE -> flatDrawable(barColors[0], 0f, 0xFF2A2A2A.toInt())
+        Style.FLAT -> flatDrawable(barColors[0], 0f)
         Style.MAC -> GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFFF4F6F8.toInt(), 0xFFD8DEE4.toInt(), 0xFFB9C2CB.toInt())
+            GradientDrawable.Orientation.TOP_BOTTOM, barColors
         ).apply {
             cornerRadius = 0f
             setStroke(1, 0xFF8A949E.toInt())
         }
-        Style.WIN95 -> BevelDrawable(0xFFC0C0C0.toInt())
-        Style.NATIVE -> flatDrawable(0xFF161616.toInt(), 0f, 0xFF2A2A2A.toInt())
-        Style.FLAT -> flatDrawable(BLUE_DARK, 0f)
         Style.AERO -> GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(mix(BLUE_MID, Color.WHITE, 0.28f), BLUE_MID, BLUE)
+            GradientDrawable.Orientation.TOP_BOTTOM, barColors
         ).apply { cornerRadius = 0f }
     }
 
-    fun panelDrawable(focused: Boolean): Drawable = when (style) {
-        Style.MAC -> GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            if (focused) {
-                intArrayOf(0xFFDCE9F7.toInt(), 0xFFB9D2EE.toInt())
-            } else {
-                intArrayOf(Color.WHITE, 0xFFE8EDF2.toInt())
+    /** Texte d'une barre (titre, touches programmables) adapté à sa couleur. */
+    fun applyBar(view: View) {
+        fun apply(v: View) {
+            if (v is TextView && v.tag != "notification-badge") {
+                v.setTextColor(if (v.tag == "dim-text") BAR_TEXT_DIM else BAR_TEXT)
             }
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f
-            setStroke(1, 0xFF9AA6B2.toInt())
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) apply(v.getChildAt(i))
+            }
         }
-        Style.WIN95 -> BevelDrawable(0xFFC0C0C0.toInt(), sunken = focused)
-        Style.NATIVE -> flatDrawable(
-            if (focused) 0xFF263238.toInt() else PANEL, 4f,
-            if (focused) BLUE_MID else 0xFF333333.toInt(),
-            if (focused) 2 else 1
-        )
-        Style.FLAT -> flatDrawable(
-            if (focused) BLUE else PANEL, 14f,
-            if (focused) withAlpha(Color.WHITE, 0x66) else withAlpha(Color.WHITE, 0x26)
-        )
-        Style.AERO -> GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            if (focused) {
-                intArrayOf(
-                    withAlpha(mix(BLUE_MID, Color.WHITE, 0.35f), 0xE0),
-                    withAlpha(BLUE, 0xE0)
+        apply(view)
+    }
+
+    fun panelDrawable(focused: Boolean): Drawable {
+        val colors = if (focused) panelFocusedColors else panelColors
+        return when (style) {
+            Style.WIN95 -> BevelDrawable(colors[0], sunken = focused)
+            Style.NATIVE -> flatDrawable(
+                colors[0], 4f,
+                if (focused) BLUE_MID else 0xFF333333.toInt(),
+                if (focused) 2 else 1
+            )
+            Style.FLAT -> flatDrawable(
+                colors[0], 14f,
+                withAlpha(
+                    if (focused) PANEL_FOCUSED_TEXT else PANEL_TEXT,
+                    if (focused) 0x99 else 0x40
                 )
-            } else {
-                intArrayOf(
-                    withAlpha(mix(BLUE, Color.WHITE, 0.22f), 0x80),
-                    withAlpha(BLUE_DARK, 0xA6)
+            )
+            Style.MAC -> GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, colors
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f
+                setStroke(1, 0xFF9AA6B2.toInt())
+            }
+            Style.AERO -> GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, colors
+            ).apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f
+                setStroke(
+                    1,
+                    withAlpha(
+                        if (focused) PANEL_FOCUSED_TEXT else PANEL_TEXT,
+                        if (focused) 0xCC else 0x55
+                    )
                 )
             }
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 18f
-            setStroke(1, withAlpha(Color.WHITE, if (focused) 0xCC else 0x55))
         }
+    }
+
+    /**
+     * Fond de panneau + texte lisible dessus, focus ou non. À utiliser
+     * partout où un panneau contient du texte : le texte suit la
+     * luminance du panneau au lieu de rester blanc sur fond clair.
+     */
+    fun applyPanel(view: View, focused: Boolean) {
+        view.background = panelDrawable(focused)
+        val main = if (focused) PANEL_FOCUSED_TEXT else PANEL_TEXT
+        val dim = if (focused) PANEL_FOCUSED_TEXT_DIM else PANEL_TEXT_DIM
+        fun apply(v: View) {
+            if (v is TextView && v.tag != "notification-badge") {
+                v.setTextColor(if (v.tag == "dim-text") dim else main)
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) apply(v.getChildAt(i))
+            }
+        }
+        apply(view)
     }
 
     fun itemDrawable(selected: Boolean): Drawable = when {
         !selected -> flatDrawable(Color.TRANSPARENT, 12f)
-        style == Style.WIN95 -> flatDrawable(0xFF000080.toInt(), 0f)
-        style == Style.MAC -> GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFF6FB1F0.toInt(), 0xFF2E6FD8.toInt())
-        ).apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 10f
-            setStroke(1, 0xFF1C4E80.toInt())
-        }
-        style == Style.NATIVE -> flatDrawable(HIGHLIGHT, 4f, HIGHLIGHT_BORDER, 2)
-        style == Style.FLAT -> flatDrawable(HIGHLIGHT, 12f)
+        style == Style.WIN95 -> flatDrawable(selectionColors[0], 0f)
+        style == Style.NATIVE -> flatDrawable(
+            selectionColors[0], 4f, HIGHLIGHT_BORDER, 2
+        )
+        style == Style.FLAT -> flatDrawable(
+            selectionColors[0], 12f, withAlpha(SELECTED_TEXT, 0x99), 2
+        )
         else -> GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(mix(HIGHLIGHT, Color.WHITE, 0.32f), HIGHLIGHT)
+            GradientDrawable.Orientation.TOP_BOTTOM, selectionColors
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f
-            setStroke(1, withAlpha(Color.WHITE, 0xD9))
+            cornerRadius = if (style == Style.MAC) 10f else 14f
+            // Bordure dans la couleur du texte de sélection : visible
+            // aussi sur une surbrillance claire.
+            setStroke(2, withAlpha(SELECTED_TEXT, 0xB3))
         }
     }
 
@@ -561,25 +935,37 @@ object SymbianUi {
         }
     }
 
-    /** Fond de sélection + texte lisible dessus, dans tous les thèmes. */
-    fun highlightRow(view: android.view.View, selected: Boolean) {
+    /**
+     * Fond de sélection + texte lisible dessus, dans tous les thèmes.
+     * [unselectedColor] : couleur hors sélection, TEXT par défaut ;
+     * les favoris de l'accueil passent HOME_TEXT (adaptée au fond).
+     */
+    fun highlightRow(
+        view: android.view.View,
+        selected: Boolean,
+        unselectedColor: Int = TEXT
+    ) {
         // Navigation au clavier : seule la sélection change, pas le
         // thème. Ne recréer le drawable et ne retraverser l'arbre que
         // pour les vues dont l'état visuel change vraiment.
         var sig = if (selected) 1 else 0
         sig = sig * 31 + style.ordinal
-        sig = sig * 31 + TEXT
-        sig = sig * 31 + HIGHLIGHT
+        sig = sig * 31 + unselectedColor
+        sig = sig * 31 + SELECTED_TEXT
+        sig = sig * 31 + TEXT_DIM
         if (highlightState[view] == sig) return
         highlightState[view] = sig
         view.background = itemDrawable(selected)
         fun apply(v: android.view.View) {
             if (v is TextView && v.tag != "notification-badge") {
+                val dim = v.tag == "dim-text"
                 v.setTextColor(
                     when {
-                        selected && style == Style.NATIVE -> 0xFF111111.toInt()
-                        selected -> Color.WHITE
-                        else -> TEXT
+                        selected && dim -> SELECTED_TEXT_DIM
+                        selected -> SELECTED_TEXT
+                        dim && unselectedColor == HOME_TEXT -> HOME_TEXT_DIM
+                        dim -> TEXT_DIM
+                        else -> unselectedColor
                     }
                 )
             }
@@ -672,7 +1058,7 @@ object SymbianUi {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = if (selected) 5f else 2.5f
             paint.color = when {
-                selected -> Color.WHITE
+                selected -> SymbianUi.PANEL_FOCUSED_TEXT
                 else -> 0xAA10222E.toInt()
             }
             canvas.drawRoundRect(
@@ -1051,7 +1437,7 @@ class SignalBarsView(context: Context) : android.view.View(context) {
         val barWidth = width / 6f
         for (i in 0 until 4) {
             val barHeight = height * (0.3f + 0.23f * i)
-            paint.color = if (i < level) SymbianUi.TEXT else if (SymbianUi.style == SymbianUi.Style.WIN95 || SymbianUi.style == SymbianUi.Style.MAC) 0x66000000 else 0x55FFFFFF
+            paint.color = if (i < level) SymbianUi.BAR_TEXT else (0x66 shl 24) or (SymbianUi.BAR_TEXT and 0xFFFFFF)
             val left = i * barWidth * 1.5f
             canvas.drawRect(left, height - barHeight, left + barWidth, height.toFloat(), paint)
         }
@@ -1086,7 +1472,7 @@ class BatteryView(context: Context) : android.view.View(context) {
         val bodyRight = width - tipWidth
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = SymbianUi.dp(context, 1).toFloat()
-        paint.color = SymbianUi.TEXT
+        paint.color = SymbianUi.BAR_TEXT
         canvas.drawRect(1f, 1f, bodyRight - 1f, height - 1f, paint)
         paint.style = Paint.Style.FILL
         canvas.drawRect(bodyRight, height * 0.3f, width.toFloat(), height * 0.7f, paint)
@@ -1094,7 +1480,7 @@ class BatteryView(context: Context) : android.view.View(context) {
             paint.color = when {
                 charging -> 0xFF7FE08A.toInt()
                 level <= 15 -> 0xFFFF6B6B.toInt()
-                else -> SymbianUi.TEXT
+                else -> SymbianUi.BAR_TEXT
             }
             val innerWidth = (bodyRight - SymbianUi.dp(context, 4)) * level / 100f
             canvas.drawRect(
@@ -1172,7 +1558,7 @@ class ValueSliderView(context: android.content.Context) : android.view.View(cont
         paint.strokeWidth = if (highlighted) 5f else 2f
         paint.color = when {
             highlighted && SymbianUi.style == SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
-            highlighted -> Color.WHITE
+            highlighted -> SymbianUi.PANEL_FOCUSED_TEXT
             else -> 0xAA10222E.toInt()
         }
         canvas.drawRoundRect(2f, 2f, width - 2f, h - 2f, radius, radius, paint)

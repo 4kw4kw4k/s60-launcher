@@ -6,6 +6,16 @@
     <!-- Nom de l'opérateur et type de réseau (4G, 3G, EDGE…) dans la barre d'état. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Bascule Wi-Fi directe avant Android 10 ; ensuite panneau système. -->
+    <uses-permission
+        android:name="android.permission.CHANGE_WIFI_STATE"
+        android:maxSdkVersion="28" />
+    <!-- Luminosité système avant Android 6 ; ensuite autorisation spéciale. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Torche par ancienne Camera avant Android 6 (setTorchMode API 23). -->
+    <uses-permission
+        android:name="android.permission.CAMERA"
+        android:maxSdkVersion="22" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -19,11 +29,25 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Demande de désinstallation depuis le menu App ; Android garde
+         toujours sa propre confirmation système. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <queries>
+        <!-- Découverte de l'activité Partage de connexion exportée par
+             les Réglages constructeur (nom variable selon Android). -->
+        <package android:name="com.android.settings" />
+        <intent>
+            <action android:name="com.android.settings.WIFI_TETHER_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.TETHER_SETTINGS" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -36,6 +60,15 @@
         </intent>
         <intent>
             <action android:name="com.teslacoilsw.launcher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="com.anddoes.launcher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="ginlemon.smartlauncher.THEME" />
+        </intent>
+        <intent>
+            <action android:name="com.dlto.atom.launcher.THEME" />
         </intent>
         <intent>
             <action android:name="android.intent.action.DIAL" />
@@ -61,6 +94,10 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_MUSIC" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DELETE" />
+            <data android:scheme="package" />
         </intent>
         <intent>
             <action android:name="android.intent.action.GET_CONTENT" />
@@ -155,6 +192,14 @@
 
         <activity
             android:name=".ui.AppPickerActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:finishOnTaskLaunch="true"
+            android:launchMode="singleTop" />
+
+        <activity
+            android:name=".ui.IconPickerActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
             android:excludeFromRecents="true"
             android:exported="false"

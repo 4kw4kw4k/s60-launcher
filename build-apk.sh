@@ -15,7 +15,7 @@ BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 APP="app/src/main"
 BUILD="build/manual"
-OUT="${1:-$HOME/workspace/goals/launcher-android-r-tro-symbian-s60/files/S60-Launcher-1.7.31.apk}"
+OUT="${1:-$HOME/workspace/goals/launcher-android-r-tro-symbian-s60/files/S60-Launcher-1.7.38.apk}"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$(dirname "$OUT")"
@@ -27,10 +27,10 @@ echo "== Ressources (aapt2) =="
   -I "$ANDROID_JAR" \
   --manifest "$APP/AndroidManifest.xml" \
   --java "$BUILD/gen" \
-  --min-sdk-version 29 \
+  --min-sdk-version 21 \
   --target-sdk-version 34 \
-  --version-code 68 \
-  --version-name 1.7.31 \
+  --version-code 75 \
+  --version-name 1.7.38 \
   -A "$APP/assets" \
   "$BUILD/res.zip"
 
@@ -49,7 +49,7 @@ echo "== Dex (d8) =="
 (cd "$BUILD/classes" && "$JAVA_HOME/bin/jar" cf "../r.jar" .)
 "$BUILD_TOOLS/d8" \
   --lib "$ANDROID_JAR" \
-  --min-api 29 \
+  --min-api 21 \
   --output "$BUILD/dex" \
   "$BUILD/classes.jar" "$BUILD/r.jar" "$KOTLIN_STDLIB"
 

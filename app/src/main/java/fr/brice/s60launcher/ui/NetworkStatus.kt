@@ -1,7 +1,6 @@
 package fr.brice.s60launcher.ui
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -40,7 +39,12 @@ object NetworkStatus {
         val bars: Int,
         val carrier: String,
         val typeLabel: String,
-        val source: String
+        val source: String,
+        // Mode de connexion complet pour l'écran Notifications :
+        // « Wi-Fi · 4G » quand le Wi-Fi est actif mais que le mobile
+        // reste enregistré en 4G, « 4G » en data mobile, etc.
+        // L'accueil garde typeLabel, inchangé.
+        val connectionLabel: String = ""
     )
 
     // Dernier type vu via PhoneStateListener (accueil au premier plan).
@@ -58,12 +62,16 @@ object NetworkStatus {
     }
 
     fun hasPhonePermission(context: Context): Boolean =
-        context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) ==
-            PackageManager.PERMISSION_GRANTED
+        // Avant Android 6, accordée à l'installation.
+        Compat.hasPermission(
+            context, android.Manifest.permission.READ_PHONE_STATE
+        )
 
     /** Lecture complète pour la barre d'état (appelée au plus 1 fois/30 s). */
     fun read(context: Context): Status {
-        val tm = context.getSystemService(TelephonyManager::class.java)
+        val tm = Compat.service<TelephonyManager>(
+            context, Context.TELEPHONY_SERVICE
+        )
         val carrier = carrierName(context, tm)
         val (typeLabel, source) = mobileType(context, tm)
 
@@ -72,19 +80,39 @@ object NetworkStatus {
         try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE)
                 as? ConnectivityManager
-            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-            when {
-                caps == null -> transportLabel = ""
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
-                    bars = 4; transportLabel = "Wi-Fi"
+            // getActiveNetwork() date de l'API 23 ; avant,
+            // activeNetworkInfo (déprécié mais présent partout).
+            if (Build.VERSION.SDK_INT >= 23) {
+                val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+                when {
+                    caps == null -> transportLabel = ""
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
+                        bars = 4; transportLabel = "Wi-Fi"
+                    }
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+                        bars = 3; transportLabel = "Mobile"
+                    }
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> {
+                        bars = 4; transportLabel = "LAN"
+                    }
+                    else -> bars = 2
                 }
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
-                    bars = 3; transportLabel = "Mobile"
+            } else {
+                @Suppress("DEPRECATION")
+                val info = cm?.activeNetworkInfo
+                when {
+                    info == null || !info.isConnected -> transportLabel = ""
+                    info.type == ConnectivityManager.TYPE_WIFI -> {
+                        bars = 4; transportLabel = "Wi-Fi"
+                    }
+                    info.type == ConnectivityManager.TYPE_MOBILE -> {
+                        bars = 3; transportLabel = "Mobile"
+                    }
+                    info.type == ConnectivityManager.TYPE_ETHERNET -> {
+                        bars = 4; transportLabel = "LAN"
+                    }
+                    else -> bars = 2
                 }
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> {
-                    bars = 4; transportLabel = "LAN"
-                }
-                else -> bars = 2
             }
         } catch (_: Exception) {
             bars = 3
@@ -92,19 +120,39 @@ object NetworkStatus {
         // Aucune connexion de données active mais téléphone enregistré
         // (data coupée, Wi-Fi éteint) : afficher les barres plutôt que
         // le X rouge à côté d'un « 4G » bien réel.
-        if (bars == 0 && typeLabel.isNotEmpty() && inService(tm)) bars = 3
+        val registered = inService(tm)
+        if (bars == 0 && typeLabel.isNotEmpty() && registered) bars = 3
         val label = when {
             typeLabel.isNotEmpty() -> typeLabel
             transportLabel.isNotEmpty() -> transportLabel
             carrier.isNotEmpty() -> ""
             else -> "Hors ligne"
         }
-        return Status(bars, carrier, label, source)
+        // Mode de connexion pour Notifications : le transport actif
+        // d'abord (Wi-Fi/LAN), avec le type mobile en complément quand
+        // il est connu ; en data mobile, le type seul suffit.
+        val connectionLabel = when {
+            transportLabel == "Wi-Fi" || transportLabel == "LAN" ->
+                if (typeLabel.isNotEmpty()) "$transportLabel · $typeLabel"
+                else transportLabel
+            transportLabel == "Mobile" ->
+                typeLabel.ifEmpty { "Mobile" }
+            typeLabel.isNotEmpty() -> typeLabel
+            registered -> "Mobile"
+            else -> "Hors ligne"
+        }
+        return Status(bars, carrier, label, source, connectionLabel)
     }
 
     private fun inService(tm: TelephonyManager?): Boolean = try {
-        @Suppress("MissingPermission")
-        tm?.serviceState?.state == ServiceState.STATE_IN_SERVICE
+        if (Build.VERSION.SDK_INT >= 26) {
+            @Suppress("MissingPermission")
+            tm?.serviceState?.state == ServiceState.STATE_IN_SERVICE
+        } else {
+            // getServiceState() date de l'API 26 : SIM prête suffit
+            // comme indice d'enregistrement sur les anciens Keitai.
+            tm?.simState == TelephonyManager.SIM_STATE_READY
+        }
     } catch (_: Exception) {
         false
     }
@@ -119,12 +167,15 @@ object NetworkStatus {
     ): Pair<String, String> {
         if (tm == null) return "" to "aucun service téléphonie"
         // 1. Type de la connexion de données (le plus juste quand la
-        //    data mobile est active).
-        rawLabel(safeInt { @Suppress("MissingPermission") tm.dataNetworkType })
-            .let { if (it.isNotEmpty()) return it to "dataNetworkType" }
-        // 2. Type d'enregistrement voix : couvre data coupée / Wi-Fi.
-        rawLabel(safeInt { @Suppress("MissingPermission") tm.voiceNetworkType })
-            .let { if (it.isNotEmpty()) return it to "voiceNetworkType" }
+        //    data mobile est active). API 24+ seulement ; avant, le
+        //    networkType générique ci-dessous donne le même signe.
+        if (Build.VERSION.SDK_INT >= 24) {
+            rawLabel(safeInt { @Suppress("MissingPermission") tm.dataNetworkType })
+                .let { if (it.isNotEmpty()) return it to "dataNetworkType" }
+            // 2. Type d'enregistrement voix : couvre data coupée / Wi-Fi.
+            rawLabel(safeInt { @Suppress("MissingPermission") tm.voiceNetworkType })
+                .let { if (it.isNotEmpty()) return it to "voiceNetworkType" }
+        }
         // 3. Ancien accesseur générique (déprécié mais présent partout).
         @Suppress("DEPRECATION")
         rawLabel(safeInt { tm.networkType })
@@ -159,10 +210,15 @@ object NetworkStatus {
         context: Context,
         tm: TelephonyManager
     ): List<TelephonyManager> {
+        // SubscriptionManager : API 22+, createForSubscriptionId et
+        // getDefaultDataSubscriptionId : API 24+. Avant, le
+        // TelephonyManager par défaut et networkType suffisent.
+        if (Build.VERSION.SDK_INT < 24) return emptyList()
         if (!hasPhonePermission(context)) return emptyList()
         return try {
-            val sm = context.getSystemService(SubscriptionManager::class.java)
-                ?: return emptyList()
+            val sm = Compat.service<SubscriptionManager>(
+                context, "telephony_subscription_service"
+            ) ?: return emptyList()
             @Suppress("MissingPermission")
             val subs = sm.activeSubscriptionInfoList ?: return emptyList()
             val defaultData = SubscriptionManager.getDefaultDataSubscriptionId()
@@ -186,7 +242,11 @@ object NetworkStatus {
      * Les valeurs ACCESS_NETWORK_TECHNOLOGY_* reprennent la numérotation
      * NETWORK_TYPE_*, le même libellé s'applique.
      */
-    private fun registrationAccessTech(tm: TelephonyManager): Int = try {
+    private fun registrationAccessTech(tm: TelephonyManager): Int {
+        if (Build.VERSION.SDK_INT < 30) {
+            return TelephonyManager.NETWORK_TYPE_UNKNOWN
+        }
+        return try {
         @Suppress("MissingPermission")
         val state = tm.serviceState
         var found = TelephonyManager.NETWORK_TYPE_UNKNOWN
@@ -202,9 +262,10 @@ object NetworkStatus {
                 }
             }
         }
-        found
-    } catch (_: Exception) {
-        TelephonyManager.NETWORK_TYPE_UNKNOWN
+            found
+        } catch (_: Exception) {
+            TelephonyManager.NETWORK_TYPE_UNKNOWN
+        }
     }
 
     /** Nom d'opérateur court, tronqué pour ne pas déplacer Notif. */
@@ -216,7 +277,7 @@ object NetworkStatus {
                 ?: ""
         } catch (_: Exception) {
         }
-        if (raw.isEmpty()) {
+        if (raw.isEmpty() && Build.VERSION.SDK_INT >= 26) {
             raw = try {
                 @Suppress("MissingPermission")
                 val state = tm?.serviceState
@@ -227,9 +288,13 @@ object NetworkStatus {
                 ""
             }
         }
-        if (raw.isEmpty() && hasPhonePermission(context)) {
+        if (raw.isEmpty() && Build.VERSION.SDK_INT >= 22 &&
+            hasPhonePermission(context)
+        ) {
             raw = try {
-                val sm = context.getSystemService(SubscriptionManager::class.java)
+                val sm = Compat.service<SubscriptionManager>(
+                    context, "telephony_subscription_service"
+                )
                 @Suppress("MissingPermission")
                 val subs = sm?.activeSubscriptionInfoList
                 subs?.firstNotNullOfOrNull { info ->
@@ -317,7 +382,9 @@ object NetworkStatus {
      * Aucune donnée personnelle (pas de numéro, pas d'IMSI/ICCID).
      */
     fun diagnostic(context: Context): String {
-        val tm = context.getSystemService(TelephonyManager::class.java)
+        val tm = Compat.service<TelephonyManager>(
+            context, Context.TELEPHONY_SERVICE
+        )
         fun raw(block: () -> Int): String = try {
             val v = block()
             "$v (${rawName(v)})" +
@@ -326,7 +393,10 @@ object NetworkStatus {
             "erreur ${e.javaClass.simpleName}"
         }
         val status = read(context)
-        val serviceState = try {
+        val serviceState = if (Build.VERSION.SDK_INT < 26) {
+            "indisponible (Android " + Build.VERSION.RELEASE +
+                ", API " + Build.VERSION.SDK_INT + " < 26)"
+        } else try {
             @Suppress("MissingPermission")
             val state = tm?.serviceState
             if (state == null) "null" else {
@@ -343,12 +413,20 @@ object NetworkStatus {
         } catch (e: Exception) {
             "erreur ${e.javaClass.simpleName}"
         }
-        val subscriptions = try {
-            val sm = context.getSystemService(SubscriptionManager::class.java)
+        val subscriptions = if (Build.VERSION.SDK_INT < 22) {
+            "indisponible (API " + Build.VERSION.SDK_INT + " < 22)"
+        } else try {
+            val sm = Compat.service<SubscriptionManager>(
+                context, "telephony_subscription_service"
+            )
             @Suppress("MissingPermission")
             val count = sm?.activeSubscriptionInfoList?.size ?: 0
-            "$count actif(s), data par défaut " +
-                SubscriptionManager.getDefaultDataSubscriptionId()
+            if (Build.VERSION.SDK_INT >= 24) {
+                "$count actif(s), data par défaut " +
+                    SubscriptionManager.getDefaultDataSubscriptionId()
+            } else {
+                "$count actif(s)"
+            }
         } catch (e: Exception) {
             "erreur ${e.javaClass.simpleName}"
         }
@@ -383,9 +461,21 @@ object NetworkStatus {
             )
             append(" »")
             append("\n• dataNetworkType : ")
-            append(raw { @Suppress("MissingPermission") tm?.dataNetworkType ?: 0 })
+            append(
+                if (Build.VERSION.SDK_INT >= 24) {
+                    raw { @Suppress("MissingPermission") tm?.dataNetworkType ?: 0 }
+                } else {
+                    "indisponible (API " + Build.VERSION.SDK_INT + " < 24)"
+                }
+            )
             append("\n• voiceNetworkType : ")
-            append(raw { @Suppress("MissingPermission") tm?.voiceNetworkType ?: 0 })
+            append(
+                if (Build.VERSION.SDK_INT >= 24) {
+                    raw { @Suppress("MissingPermission") tm?.voiceNetworkType ?: 0 }
+                } else {
+                    "indisponible (API " + Build.VERSION.SDK_INT + " < 24)"
+                }
+            )
             @Suppress("DEPRECATION")
             append("\n• networkType : ")
             @Suppress("DEPRECATION")

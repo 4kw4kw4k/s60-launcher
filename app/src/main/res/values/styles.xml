@@ -12,8 +12,8 @@
         <item name="android:textColorPrimary">#ffffff</item>
         <item name="android:textColorSecondary">#cfe6f5</item>
         <item name="android:colorAccent">#37c93f</item>
-        <item name="android:listSelector">#2e7cc4</item>
-        <item name="android:colorControlHighlight">#2e7cc4</item>
+        <item name="android:listSelector">#1b5fa8</item>
+        <item name="android:colorControlHighlight">#1b5fa8</item>
         <item name="android:colorControlActivated">#37c93f</item>
     </style>
     <style name="DialogRetro" parent="android:style/Theme.Material.Dialog.Alert">

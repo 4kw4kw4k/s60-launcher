@@ -79,6 +79,7 @@ class AppPickerActivity : Activity() {
             else -> "Applications favorites (5 max)"
         }
         titleBar.addView(SymbianUi.text(this, title, 16f, bold = true))
+        SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
         list = ListView(this).apply {
@@ -120,6 +121,7 @@ class AppPickerActivity : Activity() {
         softBar.addView(select, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
+        SymbianUi.applyBar(softBar)
         column.addView(softBar)
 
         setContentView(column)

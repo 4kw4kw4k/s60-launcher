@@ -3,7 +3,6 @@ package fr.brice.s60launcher.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.WallpaperManager
-import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -18,6 +17,7 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import fr.brice.s60launcher.apps.ActionExecutor
+import fr.brice.s60launcher.apps.AppRepository
 import fr.brice.s60launcher.apps.IconPackManager
 import fr.brice.s60launcher.music.MusicController
 import fr.brice.s60launcher.prefs.Prefs
@@ -91,6 +91,7 @@ class SettingsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         titleBar.addView(SymbianUi.text(this, "Réglages S60", 16f, bold = true))
+        SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
         list = ListView(this).apply {
@@ -130,6 +131,7 @@ class SettingsActivity : Activity() {
         softBar.addView(select, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
+        SymbianUi.applyBar(softBar)
         column.addView(softBar)
 
         setContentView(column)
@@ -194,6 +196,19 @@ class SettingsActivity : Activity() {
             Item("Boutons de raccourcis", toggleShortcutsLabel()) {
                 chooseToggleShortcuts()
             },
+            Item(
+                "Position jauges et raccourcis",
+                if (prefs.togglesAboveMusic) "Au-dessus de la musique"
+                else "Sous les favoris"
+            ) {
+                chooseFrom(
+                    "Position jauges et raccourcis",
+                    listOf("Sous les favoris", "Au-dessus de la musique")
+                ) {
+                    prefs.togglesAboveMusic = it == "Au-dessus de la musique"
+                    rebuildItems()
+                }
+            },
             Item("Afficher la météo", yesNo(prefs.showWeather)) {
                 prefs.showWeather = !prefs.showWeather; rebuildItems()
             },
@@ -221,7 +236,7 @@ class SettingsActivity : Activity() {
                 if (musicAccess) "Autorisé" else "À autoriser"
             ) {
                 try {
-                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+                    startActivity(Compat.notificationListenerSettingsIntent())
                 } catch (_: Exception) {
                     Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
                 }
@@ -312,7 +327,7 @@ class SettingsActivity : Activity() {
     private fun searchWeatherCity(query: String) {
         Toast.makeText(this, "Recherche de $query…", Toast.LENGTH_SHORT).show()
         Thread {
-            val results = fr.brice.s60launcher.weather.Weather.searchCity(query)
+            val results = fr.brice.s60launcher.weather.Weather.searchCity(this@SettingsActivity, query)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (results.isEmpty()) {
@@ -345,17 +360,21 @@ class SettingsActivity : Activity() {
     }
 
     private fun useCurrentPosition() {
-        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!Compat.hasPermission(
+                this, android.Manifest.permission.ACCESS_COARSE_LOCATION
+            )
         ) {
-            requestPermissions(
-                arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+            Compat.requestPermission(
+                this,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
                 REQUEST_LOCATION
             )
             return
         }
         try {
-            val manager = getSystemService(android.location.LocationManager::class.java)
+            val manager = Compat.service<android.location.LocationManager>(
+                this, android.content.Context.LOCATION_SERVICE
+            )
             val location = manager?.getProviders(true)?.firstNotNullOfOrNull { provider ->
                 try {
                     @Suppress("MissingPermission")
@@ -545,10 +564,33 @@ class SettingsActivity : Activity() {
             .setTitle("Pack d'icônes")
             .setItems(labels.toTypedArray()) { _, which ->
                 prefs.iconPack = if (which == 0) "" else packs[which - 1].packageName
+                AppRepository(this).clearIconCache()
                 rebuildItems()
-                Toast.makeText(
-                    this, "Pack d'icônes : ${labels[which]}", Toast.LENGTH_SHORT
-                ).show()
+                // Diagnostic immédiat : un pack sans appfilter lisible ou
+                // ne couvrant aucune application installée ne doit pas
+                // échouer en silence.
+                val message = if (which == 0) {
+                    "Icônes originales"
+                } else {
+                    val installed = AppRepository(this).loadApps().map { it.component }
+                    val d = IconPackManager.diagnose(
+                        this, packs[which - 1].packageName, installed
+                    )
+                    when {
+                        d.entries == 0 && !d.hasMasking ->
+                            "${labels[which]} : aucun appfilter lisible, format non supporté"
+                        d.coveredApps == 0 && !d.hasMasking ->
+                            "${labels[which]} : ${d.entries} icônes, aucune de vos " +
+                                "${d.totalApps} applications couverte"
+                        d.hasMasking ->
+                            "${labels[which]} : ${d.coveredApps}/${d.totalApps} " +
+                                "applications couvertes, masque appliqué aux autres"
+                        else ->
+                            "${labels[which]} : ${d.coveredApps}/${d.totalApps} " +
+                                "applications couvertes"
+                    }
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
             .show()
         if (packs.isEmpty()) {
@@ -704,32 +746,10 @@ class SettingsActivity : Activity() {
         }
 
     private fun requestHomeRole() {
-        try {
-            val roleManager = getSystemService(RoleManager::class.java)
-            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
-                    Toast.makeText(this, "S60 Launcher est déjà le launcher par défaut", Toast.LENGTH_LONG).show()
-                } else {
-                    leavingForInternalScreen = true
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(
-                        roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME),
-                        REQUEST_HOME_ROLE
-                    )
-                }
-                return
-            }
-        } catch (_: Exception) {
-        }
-        try {
-            startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
-        } catch (_: Exception) {
-            Toast.makeText(
-                this,
-                "Ouvrez Réglages Android > Applications > Applications par défaut > Accueil",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        // RoleManager (API 29+) isolé dans HomeRole ; avant, écran
+        // système « Accueil ». leavingForInternalScreen évite que
+        // onUserLeaveHint() ferme les réglages sous l'écran système.
+        HomeRole.request(this) { leavingForInternalScreen = true }
     }
 
     private fun showHelp() {
@@ -772,9 +792,10 @@ class SettingsActivity : Activity() {
             showAbout()
             return
         }
-        requestPermissions(
-            arrayOf(android.Manifest.permission.READ_PHONE_STATE),
-            REQUEST_PHONE
+        // Avant Android 6, déjà accordée à l'installation : le
+        // hasPhonePermission() ci-dessus a déjà répondu oui.
+        Compat.requestPermission(
+            this, android.Manifest.permission.READ_PHONE_STATE, REQUEST_PHONE
         )
     }
 
@@ -783,12 +804,20 @@ class SettingsActivity : Activity() {
             .setTitle("S60 Launcher " + appVersion())
             .setMessage(
                 "Launcher Android natif inspiré des Nokia N95/N70 sous Symbian S60, " +
-                    "pensé pour les Keitai Android 10 à clavier physique, sans écran tactile.\n\n" +
+                    "pensé pour les Keitai à clavier physique, Android 5.0 et plus, sans écran tactile.\n\n" +
+                    Compat.deviceDiagnostic() + "\n" +
                     "RAM utilisée par le launcher : " + ramUsageMb() + " Mo\n" +
                     "CPU moyen du launcher depuis son démarrage : " +
                     processCpuPercent() + " % d'un cœur\n" +
                     "Jauge CPU : " + cpuGaugeLabel() +
                     "\nSource CPU : " + SystemStats.cpuSource +
+                    "\nMétéo : " +
+                    fr.brice.s60launcher.weather.Weather.lastError
+                        .ifEmpty { "aucune erreur récente" } +
+                    "\nPartage de connexion : " +
+                    prefs.hotspotRouteDiagnostic.ifEmpty {
+                        "bouton Partage pas encore utilisé"
+                    } +
                     "\n\n" + NetworkStatus.diagnostic(this)
             )
             .setPositiveButton("OK", null)
@@ -808,8 +837,19 @@ class SettingsActivity : Activity() {
         // Après le nom entre parenthèses : utime = champ 14, stime = 15,
         // soit indices 11 et 12 dans la partie restante. Unité : 1/100 s.
         val cpuMs = (fields[11].toLong() + fields[12].toLong()) * 10L
-        val lifeMs = android.os.SystemClock.elapsedRealtime() -
+        // getStartElapsedRealtime() date de l'API 24 : avant, champ
+        // starttime de /proc/self/stat (champ 22, en 1/100 s depuis
+        // le démarrage, soit l'indice 19 de la partie restante).
+        val startMs = if (android.os.Build.VERSION.SDK_INT >= 24) {
             android.os.Process.getStartElapsedRealtime()
+        } else {
+            fields.getOrNull(19)?.toLongOrNull()?.times(10L) ?: -1L
+        }
+        val lifeMs = if (startMs >= 0) {
+            android.os.SystemClock.elapsedRealtime() - startMs
+        } else {
+            -1L
+        }
         if (lifeMs > 0) cpuMs * 100 / lifeMs else -1L
     } catch (_: Exception) {
         -1L
@@ -843,7 +883,13 @@ class SettingsActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Méthode Activity API 23 : jamais appelée sur Android 5,
+        // et l'appel super reste gardé par précaution.
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            super.onRequestPermissionsResult(
+                requestCode, permissions, grantResults
+            )
+        }
         if (requestCode == REQUEST_PHONE) {
             prefs.phonePermissionAsked = true
             val granted = grantResults.firstOrNull() ==

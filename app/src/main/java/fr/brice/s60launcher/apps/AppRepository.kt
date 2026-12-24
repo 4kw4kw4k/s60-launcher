@@ -32,8 +32,6 @@ class AppRepository(private val context: Context) {
     }
     private val pm: PackageManager = appContext.packageManager
     private val prefs = Prefs(appContext)
-    private var cachedPack: String? = null
-    private var packMap: Map<String, String> = emptyMap()
 
     fun loadApps(): List<AppEntry> {
         val orderKey = prefs.appOrder().hashCode()
@@ -141,7 +139,8 @@ class AppRepository(private val context: Context) {
         val customStamp = if (custom != null) {
             File(File(appContext.filesDir, "custom_icons"), File(custom).name).lastModified()
         } else 0L
-        val cacheKey = "$pack|${custom ?: ""}|$customStamp|${entry.component}"
+        val manual = prefs.packIconChoice(entry.component)
+        val cacheKey = "$pack|${custom ?: ""}|$customStamp|${manual ?: ""}|${entry.component}"
         synchronized(iconLock) {
             if (iconCache.containsKey(cacheKey)) {
                 val cached = iconCache[cacheKey]
@@ -161,6 +160,13 @@ class AppRepository(private val context: Context) {
                 }
             }
         }
+        if (icon == null && manual != null) {
+            val manualPack = manual.substringBefore('|')
+            val manualDrawable = manual.substringAfter('|', "")
+            if (manualPack.isNotEmpty() && manualDrawable.isNotEmpty()) {
+                icon = IconPackManager.loadDrawable(appContext, manualPack, manualDrawable)
+            }
+        }
         if (icon == null && pack.isNotEmpty()) {
             icon = iconFromPack(pack, entry)
         }
@@ -169,6 +175,17 @@ class AppRepository(private val context: Context) {
                 pm.getActivityIcon(entry.componentName())
             } catch (_: Exception) {
                 try { pm.getApplicationIcon(entry.packageName) } catch (_: Exception) { null }
+            }
+            // Icône non mappée : habillage fond/masque du pack s'il en
+            // déclare un, sinon icône d'origine inchangée.
+            val original = icon
+            if (original != null && pack.isNotEmpty()) {
+                val data = packData(pack)
+                if (data.backs.isNotEmpty() || data.mask != null) {
+                    icon = IconPackManager.applyMasking(
+                        appContext, pack, data, original, entry.packageName
+                    ) ?: original
+                }
             }
         }
         icon = shrinkIcon(icon)
@@ -204,21 +221,33 @@ class AppRepository(private val context: Context) {
         }
     }
 
-    private fun iconFromPack(pack: String, entry: AppEntry): Drawable? {
-        if (cachedPack != pack) {
-            cachedPack = pack
-            packMap = IconPackManager.loadAppFilter(appContext, pack)
+    /** Données du pack, cache partagé entre accueil, menu et sélecteur. */
+    private fun packData(pack: String): IconPackData {
+        synchronized(iconLock) {
+            if (cachedPackName == pack) cachedPackData?.let { return it }
         }
-        val drawableName = packMap[entry.component]
-            ?: packMap[entry.packageName]
-            ?: return null
+        val data = IconPackManager.loadPack(appContext, pack)
+        synchronized(iconLock) {
+            cachedPackName = pack
+            cachedPackData = data
+        }
+        return data
+    }
+
+    private fun iconFromPack(pack: String, entry: AppEntry): Drawable? {
+        // Correspondance exacte, sinon n'importe quelle activité du
+        // même package (l'appfilter vise souvent une autre activité
+        // que celle de lancement : alias, splash, ancienne principale).
+        val drawableName = packData(pack).drawableFor(entry.component) ?: return null
         return IconPackManager.loadDrawable(appContext, pack, drawableName)
     }
 
     fun clearIconCache() {
-        synchronized(iconLock) { iconCache.clear() }
-        cachedPack = null
-        packMap = emptyMap()
+        synchronized(iconLock) {
+            iconCache.clear()
+            cachedPackName = null
+            cachedPackData = null
+        }
     }
 
     /** Réduit les grosses icônes bitmap à la taille d'affichage réelle. */
@@ -237,6 +266,8 @@ class AppRepository(private val context: Context) {
         // Cache partagé entre accueil, menu et sélecteur : LRU borné en
         // nombre d'entrées et en poids bitmap estimé (~3 Mo max).
         private val iconLock = Any()
+        private var cachedPackName: String? = null
+        private var cachedPackData: IconPackData? = null
         private val iconCache = LinkedHashMap<String, Drawable?>(64, 0.75f, true)
         private fun trimIconCache() {
             var bytes = 0L
@@ -275,7 +306,11 @@ class AppRepository(private val context: Context) {
                             intent: Intent?
                         ) {
                             synchronized(appsLock) { cachedApps = null }
-                            synchronized(iconLock) { iconCache.clear() }
+                            synchronized(iconLock) {
+                                iconCache.clear()
+                                cachedPackName = null
+                                cachedPackData = null
+                            }
                         }
                     }
                     val filter = IntentFilter().apply {

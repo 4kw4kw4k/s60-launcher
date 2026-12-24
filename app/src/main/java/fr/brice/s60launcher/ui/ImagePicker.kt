@@ -23,11 +23,11 @@ object ImagePicker {
         }
 
     fun hasPermission(activity: Activity): Boolean =
-        activity.checkSelfPermission(permissionName()) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+        // Avant Android 6, permission accordée à l'installation.
+        Compat.hasPermission(activity, permissionName())
 
     fun requestPermission(activity: Activity) {
-        activity.requestPermissions(arrayOf(permissionName()), PERMISSION_REQUEST)
+        Compat.requestPermission(activity, permissionName(), PERMISSION_REQUEST)
     }
 
     @Suppress("DEPRECATION")

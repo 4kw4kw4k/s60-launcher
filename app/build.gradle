@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId "fr.brice.s60launcher"
-        minSdk 29
+        minSdk 21
         targetSdk 34
-        versionCode 68
-        versionName "1.7.31"
+        versionCode 74
+        versionName "1.7.37"
     }
 
     buildTypes {

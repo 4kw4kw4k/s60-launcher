@@ -3,6 +3,8 @@ package fr.brice.s60launcher.ui
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -53,6 +55,9 @@ class DrawerActivity : Activity() {
     private var entries: List<Entry> = emptyList()
     private var selectedPos = 0
     private var pendingIconComponent: String? = null
+    private var pendingUninstallPackage: String? = null
+    private var pendingUninstallLabel: String? = null
+    private var pendingUninstallComponent: String? = null
     private var leavingForInternalScreen = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -146,6 +151,7 @@ class DrawerActivity : Activity() {
         }
         titleText = SymbianUi.text(this, "App", 16f, bold = true)
         titleBar.addView(titleText)
+        SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
         val content = FrameLayout(this).apply {
@@ -202,6 +208,7 @@ class DrawerActivity : Activity() {
         softBar.addView(options, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
+        SymbianUi.applyBar(softBar)
         column.addView(softBar)
 
         setContentView(root)
@@ -272,7 +279,8 @@ class DrawerActivity : Activity() {
     private fun showAppOptions(app: AppEntry) {
         val isFavorite = prefs.favorites().contains(app.component)
         val inFolder = prefs.folderOf(app.component) != null
-        val hasCustomIcon = prefs.customIcon(app.component) != null
+        val hasCustomIcon = prefs.customIcon(app.component) != null ||
+            prefs.packIconChoice(app.component) != null
         val labels = mutableListOf(
             "Ouvrir",
             if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
@@ -281,9 +289,11 @@ class DrawerActivity : Activity() {
             "Mettre dans un dossier…"
         )
         if (inFolder) labels.add("Retirer du dossier")
-        labels.add("Icône personnalisée…")
-        if (hasCustomIcon) labels.add("Réinitialiser l'icône")
+        labels.add("Changer l'icône (pack)…")
+        labels.add("Icône depuis une image…")
+        if (hasCustomIcon) labels.add("Icône d'origine")
         labels.add("Informations sur l'application")
+        labels.add("Désinstaller…")
         labels.add("Réglages du launcher")
 
         SymbianUi.alert(this)
@@ -300,8 +310,9 @@ class DrawerActivity : Activity() {
                         prefs.setFolderOf(app.component, null)
                         reload()
                     }
-                    "Icône personnalisée…" -> pickCustomIcon(app)
-                    "Réinitialiser l'icône" -> {
+                    "Changer l'icône (pack)…" -> pickPackIcon(app)
+                    "Icône depuis une image…" -> pickCustomIcon(app)
+                    "Icône d'origine" -> {
                         // Supprimer aussi le fichier : l'image importée
                         // ne doit pas rester dans le stockage privé.
                         prefs.customIcon(app.component)?.let { old ->
@@ -310,10 +321,12 @@ class DrawerActivity : Activity() {
                             ).delete()
                         }
                         prefs.setCustomIcon(app.component, null)
+                        prefs.setPackIconChoice(app.component, null)
                         repo.clearIconCache()
                         reload()
                     }
                     "Informations sur l'application" -> openAppInfo(app)
+                    "Désinstaller…" -> requestUninstall(app)
                     "Réglages du launcher" -> {
                         leavingForInternalScreen = true
                         startActivity(Intent(this, SettingsActivity::class.java))
@@ -435,6 +448,23 @@ class DrawerActivity : Activity() {
         input.requestFocus()
     }
 
+    private fun pickPackIcon(app: AppEntry) {
+        if (prefs.iconPack.isEmpty()) {
+            Toast.makeText(
+                this,
+                "Aucun pack sélectionné : Réglages S60 > Pack d'icônes",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        leavingForInternalScreen = true
+        startActivity(
+            Intent(this, IconPickerActivity::class.java)
+                .putExtra(IconPickerActivity.EXTRA_COMPONENT, app.component)
+                .putExtra(IconPickerActivity.EXTRA_LABEL, app.label)
+        )
+    }
+
     private fun pickCustomIcon(app: AppEntry) {
         pendingIconComponent = app.component
         // Même piège que le fond d'écran : sans ce drapeau,
@@ -456,7 +486,13 @@ class DrawerActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Méthode Activity API 23 : jamais appelée sur Android 5,
+        // et l'appel super reste gardé par précaution.
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            super.onRequestPermissionsResult(
+                requestCode, permissions, grantResults
+            )
+        }
         if (requestCode == ImagePicker.PERMISSION_REQUEST) {
             val component = pendingIconComponent
             val app = allApps.firstOrNull { it.component == component }
@@ -477,6 +513,10 @@ class DrawerActivity : Activity() {
     @Deprecated("startActivityForResult reste le plus simple sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_UNINSTALL) {
+            handleUninstallResult()
+            return
+        }
         if (requestCode != REQUEST_CUSTOM_ICON) return
         val uri = ImageImport.extractUri(data) ?: return
         val component = pendingIconComponent ?: return
@@ -497,6 +537,141 @@ class DrawerActivity : Activity() {
         }
         prefs.setCustomIcon(component, fileName)
         repo.clearIconCache()
+        reload()
+    }
+
+    private fun requestUninstall(app: AppEntry) {
+        if (app.packageName == packageName) {
+            showProtectedAppMessage(
+                app,
+                "S60 Launcher ne peut pas se désinstaller lui-même depuis " +
+                    "son propre menu. Passe par les réglages Android si tu " +
+                    "veux vraiment le retirer."
+            )
+            return
+        }
+        val flags = try {
+            packageManager.getApplicationInfo(app.packageName, 0).flags
+        } catch (_: Exception) {
+            Toast.makeText(
+                this, "${app.label} est déjà introuvable", Toast.LENGTH_LONG
+            ).show()
+            reload()
+            return
+        }
+        if (flags and (ApplicationInfo.FLAG_SYSTEM or
+                ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        ) {
+            showProtectedAppMessage(
+                app,
+                "Application système protégée : Android ne permet pas de " +
+                    "la désinstaller depuis le launcher. Les informations " +
+                    "système peuvent parfois proposer de désactiver " +
+                    "l'application ou de retirer ses mises à jour."
+            )
+            return
+        }
+
+        val dialog = SymbianUi.alert(this)
+            .setTitle("Désinstaller ${app.label} ?")
+            .setMessage(
+                "Android affichera ensuite sa propre confirmation. " +
+                    "Si la désinstallation réussit, l'application sera " +
+                    "aussi retirée des favoris et de son dossier."
+            )
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Désinstaller") { _, _ ->
+                launchSystemUninstaller(app)
+            }
+            .create()
+        dialog.setOnShowListener {
+            // Action destructrice : jamais le bouton par défaut sous OK.
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+        }
+        dialog.show()
+    }
+
+    private fun showProtectedAppMessage(app: AppEntry, message: String) {
+        SymbianUi.alert(this)
+            .setTitle(app.label)
+            .setMessage(message)
+            .setNegativeButton("Fermer", null)
+            .setPositiveButton("Informations") { _, _ -> openAppInfo(app) }
+            .show()
+    }
+
+    private fun launchSystemUninstaller(app: AppEntry) {
+        pendingUninstallPackage = app.packageName
+        pendingUninstallLabel = app.label
+        pendingUninstallComponent = app.component
+        // Même exemption que Datafolder : garder l'écran App vivant
+        // pendant la confirmation système pour revenir au même menu.
+        leavingForInternalScreen = true
+        try {
+            val intent = Intent(Intent.ACTION_DELETE)
+                .setData(Uri.parse("package:${app.packageName}"))
+                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_UNINSTALL)
+        } catch (e: Exception) {
+            leavingForInternalScreen = false
+            pendingUninstallPackage = null
+            pendingUninstallLabel = null
+            pendingUninstallComponent = null
+            Toast.makeText(
+                this,
+                "Désinstallateur Android indisponible : " +
+                    (e.javaClass.simpleName),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun handleUninstallResult() {
+        val packageName = pendingUninstallPackage ?: return
+        val label = pendingUninstallLabel ?: packageName
+        val component = pendingUninstallComponent
+        pendingUninstallPackage = null
+        pendingUninstallLabel = null
+        pendingUninstallComponent = null
+        leavingForInternalScreen = false
+
+        val stillInstalled = try {
+            packageManager.getPackageInfo(packageName, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: Exception) {
+            // En cas de doute, ne rien nettoyer : l'application peut
+            // simplement avoir refusé la désinstallation.
+            true
+        }
+        if (stillInstalled) {
+            Toast.makeText(
+                this, "Désinstallation annulée", Toast.LENGTH_SHORT
+            ).show()
+            reload()
+            val restored = entries.indexOfFirst {
+                it is Entry.App && it.app.component == component
+            }
+            if (restored >= 0) {
+                selectedPos = restored
+                grid.setSelection(restored)
+                highlightSelection()
+            }
+            return
+        }
+
+        val iconFiles = prefs.forgetPackage(packageName)
+        iconFiles.forEach { old ->
+            File(File(filesDir, "custom_icons"), File(old).name).delete()
+        }
+        repo.clearIconCache()
+        Toast.makeText(
+            this, "$label désinstallée", Toast.LENGTH_SHORT
+        ).show()
+        // selectedPos garde le même index : reload() le borne si
+        // l'application supprimée était la dernière de la grille.
         reload()
     }
 
@@ -682,6 +857,7 @@ class DrawerActivity : Activity() {
     companion object {
         const val EXTRA_FOLDER_ID = "folder_id"
         private const val REQUEST_CUSTOM_ICON = 42
+        private const val REQUEST_UNINSTALL = 43
         private const val MAX_ICON_BYTES = 5L * 1024 * 1024
     }
 }

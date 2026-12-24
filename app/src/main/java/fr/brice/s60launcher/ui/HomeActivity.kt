@@ -6,15 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -47,6 +44,7 @@ class HomeActivity : Activity() {
     private lateinit var prefs: Prefs
     private var appliedTheme: Int? = null
     private var appliedStyle: SymbianUi.Style? = null
+    private var appliedContrast: String? = null
     private lateinit var repo: AppRepository
     private lateinit var music: MusicController
 
@@ -68,6 +66,7 @@ class HomeActivity : Activity() {
     private var hotspotCachedAt = -10000L
     private var hotspotCachedValue = false
     private var phoneListener: NetworkPhoneListener? = null
+    private lateinit var homeColumn: LinearLayout
     private lateinit var favoritesRow: LinearLayout
     private lateinit var gaugesRow: LinearLayout
     private lateinit var togglesRow: LinearLayout
@@ -157,6 +156,7 @@ class HomeActivity : Activity() {
         SymbianUi.refreshTheme(this, prefs)
         appliedTheme = SymbianUi.currentThemeBase()
         appliedStyle = SymbianUi.style
+        appliedContrast = SymbianUi.homeContrastKey
         repo = AppRepository(this)
         music = MusicController(this)
         buildUi()
@@ -166,14 +166,16 @@ class HomeActivity : Activity() {
         // (rationale) après un premier refus. Le drapeau n'est posé
         // qu'à la réponse : avant la 1.7.31 il était posé avant, donc
         // un dialogue manqué ou refusé bloquait le 4G pour toujours.
+        // Avant Android 6, permission accordée à l'installation :
+        // hasPhonePermission() répond oui et rien n'est demandé.
         if (!NetworkStatus.hasPhonePermission(this) &&
             (!prefs.phonePermissionAsked ||
-                shouldShowRequestPermissionRationale(
-                    android.Manifest.permission.READ_PHONE_STATE
+                Compat.shouldShowRationale(
+                    this, android.Manifest.permission.READ_PHONE_STATE
                 ))
         ) {
-            requestPermissions(
-                arrayOf(android.Manifest.permission.READ_PHONE_STATE), 92
+            Compat.requestPermission(
+                this, android.Manifest.permission.READ_PHONE_STATE, 92
             )
         }
     }
@@ -190,7 +192,10 @@ class HomeActivity : Activity() {
         SymbianUi.closeInternalScreens = false
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
-        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
+        if (appliedTheme != SymbianUi.currentThemeBase() ||
+            appliedStyle != SymbianUi.style ||
+            appliedContrast != SymbianUi.homeContrastKey
+        ) {
             recreate()
             return
         }
@@ -207,6 +212,9 @@ class HomeActivity : Activity() {
         handler.removeCallbacks(ticker)
         unregisterPhoneListener()
         if (::catMascot.isInitialized) catMascot.stop()
+        // Torche ancienne génération : ne pas garder la caméra
+        // ouverte quand l'accueil passe en arrière-plan.
+        if (legacyTorchCamera != null) toggleTorchLegacy(true)
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
     }
 
@@ -220,6 +228,22 @@ class HomeActivity : Activity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
+    /**
+     * Ombre franche du texte posé sur le fond, dans la couleur
+     * opposée au texte adapté. Aucune ombre sur plaque (le contraste
+     * y est déjà garanti) ni hors thème Aero, pour garder
+     * l'identité des autres thèmes.
+     */
+    private fun applyHomeShadow(view: android.widget.TextView) {
+        if (SymbianUi.style != SymbianUi.Style.AERO) return
+        if (SymbianUi.HOME_SCRIM != Color.TRANSPARENT) return
+        view.setShadowLayer(
+            2f, 1f, 1f,
+            if (SymbianUi.HOME_TEXT == Color.BLACK) 0x99FFFFFF.toInt()
+            else Color.BLACK
+        )
+    }
+
     private fun buildUi() {
         val root = FrameLayout(this)
         wallpaper = ImageView(this).apply {
@@ -231,6 +255,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
+        homeColumn = column
         root.addView(column)
 
         // Barre d'état Symbian : indicateurs dessinés (pas de glyphes
@@ -278,6 +303,8 @@ class HomeActivity : Activity() {
         statusBar.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
         statusBar.addView(batteryView)
         statusBar.addView(batteryText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4) })
+        SymbianUi.applyBar(statusBar)
+        SymbianUi.applyPanel(notifButton, false)
         column.addView(statusBar)
 
         // Heure et date à gauche, météo à droite (Open-Meteo)
@@ -285,21 +312,28 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(2))
+            // Plaque seulement si le fond est hétérogène (voir
+            // SymbianUi.computeHomeContrast) ; marges constantes
+            // pour ne pas déplacer l'heure quand elle apparaît.
+            background = SymbianUi.homeScrimDrawable()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(4)
+            }
         }
         val clockBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        clockText = SymbianUi.text(this, "--:--", 36f, bold = true).apply {
+        clockText = SymbianUi.text(this, "--:--", 36f, SymbianUi.HOME_TEXT, bold = true).apply {
             if (SymbianUi.style == SymbianUi.Style.WIN95) {
                 typeface = SymbianUi.pixelTypeface(this@HomeActivity)
                 paint.isAntiAlias = false
                 textSize = 40f
             }
         }
-        if (SymbianUi.style == SymbianUi.Style.AERO) clockText.setShadowLayer(3f, 1f, 1f, Color.BLACK)
-        dateText = SymbianUi.text(this, "", 14f, SymbianUi.TEXT_DIM)
-        if (SymbianUi.style == SymbianUi.Style.AERO) dateText.setShadowLayer(2f, 1f, 1f, Color.BLACK)
+        applyHomeShadow(clockText)
+        dateText = SymbianUi.text(this, "", 14f, SymbianUi.HOME_TEXT_DIM)
+        applyHomeShadow(dateText)
         clockBlock.addView(clockText)
         clockBlock.addView(dateText)
         clockRow.addView(clockBlock)
@@ -309,18 +343,18 @@ class HomeActivity : Activity() {
             gravity = Gravity.END
             layoutParams = LinearLayout.LayoutParams(-2, -2)
         }
-        weatherTempText = SymbianUi.text(this, "", 28f, bold = true, gravity = Gravity.END).apply {
+        weatherTempText = SymbianUi.text(this, "", 28f, SymbianUi.HOME_TEXT, bold = true, gravity = Gravity.END).apply {
             if (SymbianUi.style == SymbianUi.Style.WIN95) {
                 typeface = SymbianUi.pixelTypeface(this@HomeActivity)
                 paint.isAntiAlias = false
                 textSize = 32f
             }
         }
-        if (SymbianUi.style == SymbianUi.Style.AERO) weatherTempText.setShadowLayer(3f, 1f, 1f, Color.BLACK)
+        applyHomeShadow(weatherTempText)
         weatherLabelText = SymbianUi.text(
-            this, "", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.END
+            this, "", 12f, SymbianUi.HOME_TEXT_DIM, gravity = Gravity.END
         )
-        if (SymbianUi.style == SymbianUi.Style.AERO) weatherLabelText.setShadowLayer(2f, 1f, 1f, Color.BLACK)
+        applyHomeShadow(weatherLabelText)
         weatherBlock.addView(weatherTempText)
         weatherBlock.addView(weatherLabelText)
         clockRow.addView(weatherBlock)
@@ -331,6 +365,10 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = SymbianUi.homeScrimDrawable()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(4)
+            }
         }
         column.addView(favoritesRow)
 
@@ -369,6 +407,7 @@ class HomeActivity : Activity() {
             gaugeLabels[kind] = label
             gaugeItems[kind] = item
         }
+        SymbianUi.applyPanel(gaugesRow, false)
         column.addView(gaugesRow)
 
         // Boutons de raccourcis choisis dans les réglages (Wi-Fi,
@@ -446,6 +485,7 @@ class HomeActivity : Activity() {
         softBar.addView(leftSoftText, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(centerHintText, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(rightSoftText, LinearLayout.LayoutParams(0, -2, 1f))
+        SymbianUi.applyBar(softBar)
         column.addView(softBar)
 
         // Mascotte chat (sprites fournis par Brice) : superposition
@@ -459,18 +499,69 @@ class HomeActivity : Activity() {
         setContentView(root)
     }
 
+    /**
+     * Place le bloc complet jauges + raccourcis/interrupteurs selon le
+     * réglage : sous les favoris (défaut historique) ou descendu en bas,
+     * juste au-dessus du panneau musical. L'ordre des zones D-pad
+     * (favoris, raccourcis, musique) reste le même dans les deux positions.
+     */
+    private fun placeHomeBlock() {
+        val aboveMusic = prefs.togglesAboveMusic
+        homeColumn.removeView(gaugesRow)
+        homeColumn.removeView(togglesRow)
+        if (aboveMusic) {
+            val anchor = homeColumn.indexOfChild(musicPanel)
+            homeColumn.addView(gaugesRow, anchor)
+            homeColumn.addView(togglesRow, anchor + 1)
+        } else {
+            val anchor = homeColumn.indexOfChild(favoritesRow)
+            homeColumn.addView(gaugesRow, anchor + 1)
+            homeColumn.addView(togglesRow, anchor + 2)
+        }
+        (gaugesRow.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.topMargin = dp(2)
+            lp.bottomMargin = 0
+            gaugesRow.layoutParams = lp
+        }
+        (togglesRow.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.topMargin = dp(5)
+            lp.bottomMargin = if (aboveMusic) dp(6) else 0
+            togglesRow.layoutParams = lp
+        }
+    }
+
     private fun refreshAll() {
         SymbianUi.applyWallpaper(this, prefs, wallpaper)
         dateText.visibility = if (prefs.showDate) View.VISIBLE else View.GONE
         musicPanel.visibility = if (prefs.showMusic) View.VISIBLE else View.GONE
+        placeHomeBlock()
         catMascot.visibility = if (prefs.showMascot) View.VISIBLE else View.GONE
         if (prefs.showMascot) catMascot.start() else catMascot.stop()
-        // Zone libre du chat : sous les raccourcis, au-dessus du
-        // lecteur de musique (ou de la barre des touches s'il est masqué).
+        // Zone libre du chat : l'espace vide central, jamais sur le
+        // lecteur de musique ni sur la rangée de raccourcis, quelle
+        // que soit la position choisie pour celle-ci.
         catMascot.post {
-            val top = togglesRow.bottom
-            val bottom = if (prefs.showMusic && musicPanel.top > top) musicPanel.top
-                else softBar.top
+            val top: Int
+            val bottom: Int
+            if (prefs.togglesAboveMusic) {
+                // Bloc descendu : zone libre entre favoris et jauges.
+                top = favoritesRow.bottom
+                bottom = when {
+                    prefs.showGauges && gaugesRow.top > top -> gaugesRow.top
+                    togglesRow.visibility == View.VISIBLE &&
+                        togglesRow.top > top -> togglesRow.top
+                    prefs.showMusic && musicPanel.top > top -> musicPanel.top
+                    else -> softBar.top
+                }
+            } else {
+                top = when {
+                    togglesRow.visibility == View.VISIBLE -> togglesRow.bottom
+                    prefs.showGauges -> gaugesRow.bottom
+                    else -> favoritesRow.bottom
+                }
+                bottom = if (prefs.showMusic && musicPanel.top > top) musicPanel.top
+                    else softBar.top
+            }
             catMascot.setFreeZone(top, bottom)
         }
         gaugesRow.visibility = if (prefs.showGauges) View.VISIBLE else View.GONE
@@ -507,12 +598,12 @@ class HomeActivity : Activity() {
         val signature = buildString {
             append(prefs.iconSize).append('/').append(prefs.textSize)
                 .append('/').append(SymbianUi.style).append('/')
-                .append(prefs.iconPack)
+                .append(prefs.iconPack).append('/').append(SymbianUi.HOME_TEXT)
             for (entry in favorites) {
                 append('|').append(entry.component).append('=')
                     .append(entry.label).append('#')
                     .append(MediaNotificationListener.badgeCounts[entry.packageName] ?: 0)
-                    .append('#').append(prefs.customIcon(entry.component) ?: "")
+                    .append('#').append(prefs.customIcon(entry.component) ?: "").append('#').append(prefs.packIconChoice(entry.component) ?: "")
             }
         }
         if (signature == lastFavoritesSignature &&
@@ -550,10 +641,10 @@ class HomeActivity : Activity() {
                     MediaNotificationListener.badgeCounts[entry.packageName] ?: 0
                 ))
             }
-            val label = SymbianUi.text(this, entry.label, labelSp, gravity = Gravity.CENTER).apply {
+            val label = SymbianUi.text(this, entry.label, labelSp, SymbianUi.HOME_TEXT, gravity = Gravity.CENTER).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-                if (SymbianUi.style == SymbianUi.Style.AERO) setShadowLayer(2f, 1f, 1f, Color.BLACK)
+                applyHomeShadow(this)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
             item.addView(iconWrap)
@@ -654,17 +745,16 @@ class HomeActivity : Activity() {
     /** État réel du raccourci quand Android permet de le lire. */
     private fun toggleState(id: String): Boolean = try {
         when (id) {
-            "wifi" -> (applicationContext.getSystemService(
-                android.net.wifi.WifiManager::class.java
-            ))?.isWifiEnabled == true
+            "wifi" -> Compat.service<android.net.wifi.WifiManager>(
+                applicationContext, Context.WIFI_SERVICE
+            )?.isWifiEnabled == true
             "bluetooth" ->
                 android.bluetooth.BluetoothAdapter.getDefaultAdapter()?.isEnabled == true
             "airplane" -> android.provider.Settings.Global.getInt(
                 contentResolver,
                 android.provider.Settings.Global.AIRPLANE_MODE_ON, 0
             ) == 1
-            "data" -> getSystemService(android.telephony.TelephonyManager::class.java)
-                ?.isDataEnabled == true
+            "data" -> dataEnabled()
             "hotspot" -> hotspotOn()
             "torch" -> torchOn
             "gps" -> android.provider.Settings.Secure.getInt(
@@ -672,15 +762,7 @@ class HomeActivity : Activity() {
                 android.provider.Settings.Secure.LOCATION_MODE,
                 android.provider.Settings.Secure.LOCATION_MODE_OFF
             ) != android.provider.Settings.Secure.LOCATION_MODE_OFF
-            "dnd" -> {
-                val nm = getSystemService(
-                    android.app.NotificationManager::class.java
-                )
-                nm != null && nm.currentInterruptionFilter !=
-                    android.app.NotificationManager.INTERRUPTION_FILTER_ALL &&
-                    nm.currentInterruptionFilter !=
-                    android.app.NotificationManager.INTERRUPTION_FILTER_UNKNOWN
-            }
+            "dnd" -> dndEnabled()
             "rotation" -> android.provider.Settings.System.getInt(
                 contentResolver,
                 android.provider.Settings.System.ACCELEROMETER_ROTATION, 0
@@ -712,8 +794,8 @@ class HomeActivity : Activity() {
 
     private fun hotspotOnUncached(): Boolean {
         try {
-            val wm = applicationContext.getSystemService(
-                android.net.wifi.WifiManager::class.java
+            val wm = Compat.service<android.net.wifi.WifiManager>(
+                applicationContext, Context.WIFI_SERVICE
             )
             if (wm != null) {
                 val method = wm.javaClass.getMethod("isWifiApEnabled")
@@ -764,20 +846,24 @@ class HomeActivity : Activity() {
             "wifi" -> {
                 // Depuis Android 10, une application ne peut plus basculer
                 // le Wi-Fi elle-même : Android impose son panneau système.
-                try {
-                    startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
-                } catch (_: Exception) {
-                    openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                // Panneau Wi-Fi système : Android 10+ seulement.
+                // Avant, bascule directe possible (voir plus bas) ou
+                // écran Wi-Fi des réglages.
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        startActivity(Intent("android.settings.panel.action.WIFI").addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+                    } catch (_: Exception) {
+                        openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS)
+                    }
+                } else {
+                    toggleWifiLegacy(on)
                 }
             }
             "bluetooth" -> toggleBluetooth(on)
             "airplane" ->
                 openSettings(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS)
             "data" -> openSettings(android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS)
-            "hotspot" -> openSettings(
-                "android.settings.WIFI_AP_SETTINGS",
-                "android.settings.TETHER_SETTINGS"
-            )
+            "hotspot" -> openHotspotSettings()
             "torch" -> toggleTorch(on)
             "gps" -> openSettings(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             "dnd" -> openSettings(
@@ -794,10 +880,20 @@ class HomeActivity : Activity() {
         }, 800)
     }
 
-    /** Lampe torche via CameraManager, sans permission caméra. */
+    /** Lampe torche : CameraManager (API 23+) ou ancienne Camera. */
     private fun toggleTorch(currentlyOn: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            toggleTorchModern(currentlyOn)
+        } else {
+            toggleTorchLegacy(currentlyOn)
+        }
+    }
+
+    private fun toggleTorchModern(currentlyOn: Boolean) {
         try {
-            val cm = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            val cm = Compat.service<android.hardware.camera2.CameraManager>(
+                this, Context.CAMERA_SERVICE
+            )
             val cameraId = cm?.cameraIdList?.firstOrNull { id ->
                 cm.getCameraCharacteristics(id).get(
                     android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE
@@ -811,21 +907,134 @@ class HomeActivity : Activity() {
             }
             if (!torchCallbackRegistered) {
                 torchCallbackRegistered = true
-                cm.registerTorchCallback(
-                    object : android.hardware.camera2.CameraManager.TorchCallback() {
-                        override fun onTorchModeChanged(id: String, enabled: Boolean) {
-                            torchOn = enabled
-                            handler.post { refreshToggles(); updateFocusUi() }
-                        }
-                    },
-                    handler
-                )
+                registerTorchCallbackCompat(cm)
             }
             cm.setTorchMode(cameraId, !currentlyOn)
             torchOn = !currentlyOn
         } catch (_: Exception) {
             Toast.makeText(this, "Torche indisponible", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // TorchCallback date de l'API 23, comme setTorchMode : isolé ici
+    // et appelé uniquement derrière le garde de toggleTorch().
+    private fun registerTorchCallbackCompat(
+        cm: android.hardware.camera2.CameraManager
+    ) {
+        cm.registerTorchCallback(
+            object : android.hardware.camera2.CameraManager.TorchCallback() {
+                override fun onTorchModeChanged(id: String, enabled: Boolean) {
+                    torchOn = enabled
+                    handler.post { refreshToggles(); updateFocusUi() }
+                }
+            },
+            handler
+        )
+    }
+
+    // Android 5.0/5.1 : pas de setTorchMode, on garde l'ancienne
+    // Camera ouverte avec le flash en mode torche, relâchée à
+    // l'extinction. Permission CAMERA déclarée jusqu'à l'API 22.
+    private var legacyTorchCamera: android.hardware.Camera? = null
+
+    @Suppress("DEPRECATION")
+    private fun toggleTorchLegacy(currentlyOn: Boolean) {
+        try {
+            if (currentlyOn) {
+                legacyTorchCamera?.let { cam ->
+                    try {
+                        val params = cam.parameters
+                        params.flashMode =
+                            android.hardware.Camera.Parameters.FLASH_MODE_OFF
+                        cam.parameters = params
+                        cam.stopPreview()
+                    } catch (_: Exception) {
+                    }
+                    cam.release()
+                }
+                legacyTorchCamera = null
+                torchOn = false
+                return
+            }
+            val cam = android.hardware.Camera.open()
+            val params = cam.parameters
+            val modes = params.supportedFlashModes
+            if (modes == null || android.hardware.Camera.Parameters
+                    .FLASH_MODE_TORCH !in modes
+            ) {
+                cam.release()
+                Toast.makeText(
+                    this, "Pas de flash sur cet appareil", Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            params.flashMode =
+                android.hardware.Camera.Parameters.FLASH_MODE_TORCH
+            cam.parameters = params
+            cam.startPreview()
+            legacyTorchCamera = cam
+            torchOn = true
+        } catch (_: Exception) {
+            try { legacyTorchCamera?.release() } catch (_: Exception) {}
+            legacyTorchCamera = null
+            torchOn = false
+            Toast.makeText(this, "Torche indisponible", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Données mobiles actives, avec repli avant l'API 26. */
+    private fun dataEnabled(): Boolean {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                Compat.service<android.telephony.TelephonyManager>(
+                    this, Context.TELEPHONY_SERVICE
+                )?.isDataEnabled == true
+            } else {
+                // Réglage global historique, lu par les anciens Keitai.
+                android.provider.Settings.Global.getInt(
+                    contentResolver, "mobile_data", 0
+                ) == 1
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Ne pas déranger actif, avec repli avant l'API 23. */
+    private fun dndEnabled(): Boolean {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                val nm = Compat.service<android.app.NotificationManager>(
+                    this, Context.NOTIFICATION_SERVICE
+                )
+                // INTERRUPTION_FILTER_ALL = 1, UNKNOWN = 0 (API 23).
+                nm != null && nm.currentInterruptionFilter != 1 &&
+                    nm.currentInterruptionFilter != 0
+            } else {
+                android.provider.Settings.Global.getInt(
+                    contentResolver, "zen_mode", 0
+                ) != 0
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Bascule Wi-Fi directe, possible avant Android 10 avec la
+     * permission CHANGE_WIFI_STATE. Repli sur l'écran système.
+     */
+    private fun toggleWifiLegacy(currentlyOn: Boolean) {
+        val wm = Compat.service<android.net.wifi.WifiManager>(
+            applicationContext, Context.WIFI_SERVICE
+        )
+        val done = try {
+            @Suppress("DEPRECATION")
+            wm?.setWifiEnabled(!currentlyOn) == true
+        } catch (_: Exception) {
+            false
+        }
+        if (!done) openSettings(android.provider.Settings.ACTION_WIFI_SETTINGS)
     }
 
     /** Luminosité du launcher : cycle 25/50/75/100 % puis Auto. */
@@ -841,21 +1050,38 @@ class HomeActivity : Activity() {
         }
         prefs.brightness = next
         SymbianUi.applyBrightness(this, prefs)
+        var systemApplied = false
+        if (next >= 0 && Compat.canWriteSettings(this)) {
+            systemApplied = try {
+                android.provider.Settings.System.putInt(
+                    contentResolver,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                ) && android.provider.Settings.System.putInt(
+                    contentResolver,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS, next
+                )
+            } catch (_: Exception) { false }
+        }
         Toast.makeText(
             this,
-            if (next < 0) "Luminosité : Auto"
-            else "Luminosité : ${next * 100 / 255} %",
+            when {
+                next < 0 -> "Luminosité : Auto"
+                systemApplied -> "Luminosité : ${next * 100 / 255} %"
+                else -> "Luminosité du launcher seul : ${next * 100 / 255} %"
+            },
             Toast.LENGTH_SHORT
         ).show()
     }
 
     private fun toggleBluetooth(currentlyOn: Boolean) {
         if (android.os.Build.VERSION.SDK_INT >= 31 &&
-            checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
+            !Compat.hasPermission(
+                this, android.Manifest.permission.BLUETOOTH_CONNECT
+            )
         ) {
-            requestPermissions(
-                arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 91
+            Compat.requestPermission(
+                this, android.Manifest.permission.BLUETOOTH_CONNECT, 91
             )
             return
         }
@@ -871,6 +1097,195 @@ class HomeActivity : Activity() {
         } catch (_: Exception) {
             openSettings(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
         }
+    }
+
+    /**
+     * Écran Partage de connexion / point d'accès.
+     *
+     * Bug A207SH : lancer l'action WIFI_AP_SETTINGS « réussissait »
+     * mais les Réglages Sharp affichaient leur accueil général, donc
+     * aucun repli ne se déclenchait. On ne lance donc plus une action
+     * à l'aveugle : composants hotspot explicites vérifiés exportés,
+     * découverte des activités exportées des Réglages constructeur,
+     * actions résolues seulement si le composant parle bien de
+     * tether/hotspot, puis SubSettings + fragment AOSP. Sans root,
+     * Android réserve l'activation elle-même aux applications
+     * système : ce bouton ouvre l'écran, le statut ON/OFF lu par
+     * hotspotOn() est inchangé. Repli réseau puis général seulement
+     * en dernier recours, avec diagnostic dans Réglages > À propos.
+     */
+    private fun openHotspotSettings() {
+        val pm = packageManager
+        val rejected = mutableListOf<String>()
+        val candidates = mutableListOf<Pair<String, Intent>>()
+        val seen = mutableSetOf<String>()
+
+        fun addCandidate(label: String, intent: Intent) {
+            val key = intent.component?.flattenToString().orEmpty() +
+                "|" + intent.getStringExtra(":settings:show_fragment").orEmpty()
+            if (seen.add(key)) candidates.add(label to intent)
+        }
+
+        fun explicitIntent(packageName: String, className: String): Intent? {
+            val component = android.content.ComponentName(packageName, className)
+            val info = try {
+                pm.getActivityInfo(component, 0)
+            } catch (_: Exception) {
+                null
+            }
+            if (info == null || !info.exported) return null
+            return Intent(Intent.ACTION_MAIN).setComponent(component)
+        }
+
+        // 1. Composants AOSP connus, Android 5.1 à 10 et alias gardés
+        //    pour compatibilité des raccourcis par les constructeurs.
+        val knownClasses = listOf(
+            "com.android.settings.Settings\$WifiTetherSettingsActivity",
+            "com.android.settings.TetherSettings",
+            "com.android.settings.Settings\$TetherSettingsActivity",
+            "com.android.settings.Settings\$WifiApSettingsActivity",
+            "com.android.settings.WifiApSettings",
+            "com.android.settings.wifi.tether.WifiTetherSettings"
+        )
+        for (className in knownClasses) {
+            explicitIntent("com.android.settings", className)?.let {
+                addCandidate("composant $className", it)
+            }
+        }
+
+        // 2. Découverte constructeur : activités exportées des Réglages
+        //    dont le nom parle de partage. Couvre les renommages Sharp
+        //    et autres sans deviner un package propriétaire.
+        try {
+            @Suppress("DEPRECATION")
+            val activities = pm.getPackageInfo(
+                "com.android.settings",
+                android.content.pm.PackageManager.GET_ACTIVITIES
+            ).activities.orEmpty()
+            fun score(name: String): Int {
+                val n = name.lowercase(java.util.Locale.ROOT)
+                return when {
+                    "wifitether" in n -> 0
+                    "tether" in n -> 1
+                    "hotspot" in n -> 2
+                    "wifiap" in n -> 3
+                    else -> 9
+                }
+            }
+            activities
+                .filter { it.exported && score(it.name) < 9 }
+                .sortedBy { score(it.name) }
+                .forEach { info ->
+                    addCandidate(
+                        "découverte ${info.name}",
+                        Intent(Intent.ACTION_MAIN).setComponent(
+                            android.content.ComponentName(info.packageName, info.name)
+                        )
+                    )
+                }
+        } catch (e: Exception) {
+            rejected.add("découverte Réglages: ${e.javaClass.simpleName}")
+        }
+
+        // 3. Actions connues, seulement si la résolution tombe sur un
+        //    composant hotspot. Une résolution vers l'accueil général
+        //    des Réglages est rejetée et notée, pas lancée.
+        val actions = listOf(
+            "com.android.settings.WIFI_TETHER_SETTINGS",
+            "android.settings.TETHER_SETTINGS",
+            "android.settings.WIFI_AP_SETTINGS",
+            "android.settings.WIFI_TETHER_SETTINGS",
+            "com.android.settings.TETHER_SETTINGS"
+        )
+        for (action in actions) {
+            val resolved = try {
+                pm.resolveActivity(Intent(action), 0)?.activityInfo
+            } catch (_: Exception) {
+                null
+            }
+            if (resolved == null) {
+                rejected.add("$action: aucune résolution")
+                continue
+            }
+            val name = resolved.name.lowercase(java.util.Locale.ROOT)
+            if ("tether" in name || "hotspot" in name || "wifiap" in name) {
+                addCandidate(
+                    "action $action → ${resolved.name}",
+                    Intent(action).setComponent(
+                        android.content.ComponentName(
+                            resolved.packageName, resolved.name
+                        )
+                    )
+                )
+            } else {
+                rejected.add("$action → ${resolved.name} (général, rejeté)")
+            }
+        }
+
+        // 4. Conteneur SubSettings + fragment AOSP, si exporté.
+        for (fragment in listOf(
+            "com.android.settings.wifi.tether.WifiTetherSettings",
+            "com.android.settings.TetherSettings"
+        )) {
+            for (host in listOf(
+                "com.android.settings.SubSettings",
+                "com.android.settings.Settings\$SubSettingsActivity"
+            )) {
+                explicitIntent("com.android.settings", host)?.let { intent ->
+                    intent.putExtra(":settings:show_fragment", fragment)
+                    addCandidate("SubSettings $fragment", intent)
+                }
+            }
+        }
+
+        for ((label, intent) in candidates) {
+            try {
+                startActivity(
+                    intent.addFlags(
+                        Intent.FLAG_ACTIVITY_NO_HISTORY or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+                )
+                prefs.hotspotRouteDiagnostic = "écran hotspot ouvert via $label"
+                return
+            } catch (e: Exception) {
+                rejected.add("$label: ${e.javaClass.simpleName}")
+            }
+        }
+
+        // Dernier recours seulement : réglages réseau, puis généraux.
+        // Le diagnostic dit pourquoi, pour trancher par une photo de
+        // Réglages > À propos si un constructeur cache son écran.
+        val detail = rejected.distinct().take(6).joinToString(" ; ")
+            .ifEmpty { "aucun composant hotspot exporté trouvé" }
+        for ((label, action) in listOf(
+            "réglages réseau" to android.provider.Settings.ACTION_WIRELESS_SETTINGS,
+            "réglages généraux" to android.provider.Settings.ACTION_SETTINGS
+        )) {
+            try {
+                startActivity(
+                    Intent(action).addFlags(
+                        Intent.FLAG_ACTIVITY_NO_HISTORY or
+                            Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                    )
+                )
+                prefs.hotspotRouteDiagnostic =
+                    "repli $label, écran hotspot introuvable. $detail"
+                Toast.makeText(
+                    this,
+                    "Écran Partage introuvable, repli $label. " +
+                        "Diagnostic dans Réglages S60 > À propos",
+                    Toast.LENGTH_LONG
+                ).show()
+                return
+            } catch (e: Exception) {
+                rejected.add("$label: ${e.javaClass.simpleName}")
+            }
+        }
+        prefs.hotspotRouteDiagnostic =
+            "aucun écran de réglages ouvert. " +
+                rejected.distinct().take(6).joinToString(" ; ")
+        Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
     }
 
     private fun openSettings(action: String, vararg fallbacks: String) {
@@ -896,7 +1311,13 @@ class HomeActivity : Activity() {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Méthode Activity API 23 : jamais appelée sur Android 5,
+        // et l'appel super reste gardé par précaution.
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            super.onRequestPermissionsResult(
+                requestCode, permissions, grantResults
+            )
+        }
         if (requestCode == 92) {
             // Réponse reçue (accord ou refus) : ne plus redemander en
             // boucle, sauf rationale Android après un premier refus.
@@ -948,7 +1369,7 @@ class HomeActivity : Activity() {
         val lat = prefs.weatherLatitude
         val lon = prefs.weatherLongitude
         Thread {
-            val now = fr.brice.s60launcher.weather.Weather.fetch(lat, lon)
+            val now = fr.brice.s60launcher.weather.Weather.fetch(this@HomeActivity, lat, lon)
             handler.post {
                 weatherFetching = false
                 if (isFinishing || isDestroyed) return@post
@@ -1016,8 +1437,9 @@ class HomeActivity : Activity() {
     private fun registerPhoneListener() {
         if (phoneListener != null || !NetworkStatus.hasPhonePermission(this)) return
         try {
-            val tm = getSystemService(android.telephony.TelephonyManager::class.java)
-                ?: return
+            val tm = Compat.service<android.telephony.TelephonyManager>(
+                this, Context.TELEPHONY_SERVICE
+            ) ?: return
             val listener: NetworkPhoneListener =
                 if (android.os.Build.VERSION.SDK_INT >= 30) {
                     DisplayInfoPhoneListener { onPhoneStateChanged() }
@@ -1043,7 +1465,9 @@ class HomeActivity : Activity() {
         val listener = phoneListener ?: return
         phoneListener = null
         try {
-            val tm = getSystemService(android.telephony.TelephonyManager::class.java)
+            val tm = Compat.service<android.telephony.TelephonyManager>(
+                this, Context.TELEPHONY_SERVICE
+            )
             @Suppress("DEPRECATION")
             tm?.listen(
                 listener,
@@ -1124,7 +1548,9 @@ class HomeActivity : Activity() {
     private fun updateFocusUi() {
         for (i in 0 until favoritesRow.childCount) {
             val selected = zone == Zone.FAVORITES && i == favIndex
-            SymbianUi.highlightRow(favoritesRow.getChildAt(i), selected)
+            SymbianUi.highlightRow(
+                favoritesRow.getChildAt(i), selected, SymbianUi.HOME_TEXT
+            )
         }
         toggleViews.forEachIndexed { i, view ->
             val on = toggleState(currentToggleIds.getOrNull(i) ?: "")
@@ -1137,9 +1563,8 @@ class HomeActivity : Activity() {
             when (SymbianUi.style) {
                 SymbianUi.Style.AERO, SymbianUi.Style.MAC -> {
                     // La case porte la sélection, le slider reste petit dedans.
-                    view.background = SymbianUi.panelDrawable(selected)
+                    SymbianUi.applyPanel(view, selected)
                     toggleSliders[i].background = SymbianUi.toggleDrawable(selected, on)
-                    toggleLabels[i].setTextColor(SymbianUi.TEXT)
                 }
                 SymbianUi.Style.WIN95 -> {
                     view.background = SymbianUi.toggleDrawable(selected, on)
@@ -1150,14 +1575,16 @@ class HomeActivity : Activity() {
                 SymbianUi.Style.FLAT, SymbianUi.Style.NATIVE -> {
                     view.background = SymbianUi.toggleDrawable(selected, on)
                     toggleLabels[i].setTextColor(
-                        if (selected) {
-                            if (SymbianUi.style == SymbianUi.Style.NATIVE) {
+                        when {
+                            selected &&
+                                SymbianUi.style == SymbianUi.Style.NATIVE ->
                                 0xFF111111.toInt()
-                            } else {
-                                SymbianUi.BLUE_DARK
-                            }
-                        } else {
-                            Color.WHITE
+                            selected -> SymbianUi.BLUE_DARK
+                            // État ON sur fond HIGHLIGHT clair (jaune) :
+                            // même texte adapté que la sélection.
+                            on && SymbianUi.style == SymbianUi.Style.FLAT ->
+                                SymbianUi.SELECTED_TEXT
+                            else -> Color.WHITE
                         }
                     )
                 }
@@ -1167,13 +1594,12 @@ class HomeActivity : Activity() {
         val musicSig = if (zone == Zone.MUSIC) 1 else 0
         if (musicPanel.tag != musicSig) {
             musicPanel.tag = musicSig
-            musicPanel.background = SymbianUi.panelDrawable(zone == Zone.MUSIC)
+            SymbianUi.applyPanel(musicPanel, zone == Zone.MUSIC)
         }
         val notifSig = if (zone == Zone.NOTIFICATIONS) 1 else 0
         if (notifButton.tag != notifSig) {
             notifButton.tag = notifSig
-            notifButton.background =
-                SymbianUi.panelDrawable(zone == Zone.NOTIFICATIONS)
+            SymbianUi.applyPanel(notifButton, zone == Zone.NOTIFICATIONS)
         }
         val hint = when (zone) {
             Zone.NOTIFICATIONS -> "OK : notifications"
@@ -1190,7 +1616,7 @@ class HomeActivity : Activity() {
         when {
             !music.hasNotificationAccess() -> {
                 try {
-                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+                    startActivity(Compat.notificationListenerSettingsIntent())
                 } catch (_: Exception) {
                 }
             }

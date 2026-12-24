@@ -13,6 +13,11 @@
 - **Sprites de la mascotte chat** (`app/src/main/assets/cat_atlas.png`,
   animations Walk/Run/Jump/Idle/Slide) : fournis par Brice pour ce
   projet.
+- **Racine de certification ISRG Root X1**
+  (`app/src/main/assets/isrg_root_x1.pem`) : certificat public de
+  l'Internet Security Research Group, embarqué pour que la météo
+  Open-Meteo reste vérifiable sur Android 5, dont la réserve de
+  certificats est trop ancienne.
 - **Police pixel embarquée** (`app/src/main/assets/pixel.ttf`) : création
   originale pour ce projet.
 - **Aucune bibliothèque tierce** n'est embarquée : pas d'AndroidX, pas de

@@ -1,9 +1,22 @@
 package fr.brice.s60launcher.weather
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.Socket
 import java.net.URL
 import java.net.URLEncoder
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManager
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 import kotlin.math.roundToInt
 
 data class WeatherNow(val temperatureC: Int, val code: Int)
@@ -16,7 +29,7 @@ data class CityResult(val name: String, val detail: String, val latitude: Double
  */
 object Weather {
 
-    fun fetch(latitude: Double, longitude: Double): WeatherNow? {
+    fun fetch(context: Context, latitude: Double, longitude: Double): WeatherNow? {
         if (!latitude.isFinite() || !longitude.isFinite() ||
             latitude !in -90.0..90.0 || longitude !in -180.0..180.0
         ) return null
@@ -27,7 +40,7 @@ object Weather {
         val url = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code&timezone=auto"
-        val json = getJson(url) ?: return null
+        val json = getJson(context, url) ?: return null
         return try {
             val current = json.getJSONObject("current")
             val temperature = current.getDouble("temperature_2m")
@@ -41,13 +54,13 @@ object Weather {
         }
     }
 
-    fun searchCity(query: String): List<CityResult> {
+    fun searchCity(context: Context, query: String): List<CityResult> {
         val cleaned = query.trim().take(80)
         if (cleaned.isEmpty()) return emptyList()
         val encoded = URLEncoder.encode(cleaned, "UTF-8")
         val url = "https://geocoding-api.open-meteo.com/v1/search" +
             "?name=$encoded&count=5&language=fr&format=json"
-        val json = getJson(url) ?: return emptyList()
+        val json = getJson(context, url) ?: return emptyList()
         return try {
             val results = json.optJSONArray("results") ?: return emptyList()
             (0 until results.length()).mapNotNull { i ->
@@ -95,16 +108,34 @@ object Weather {
         else -> "Météo"
     }
 
-    private fun getJson(url: String): JSONObject? {
+    /** Dernière erreur réseau, pour le diagnostic À propos. */
+    @Volatile var lastError: String = ""
+        private set
+
+    private fun getJson(context: Context, url: String): JSONObject? {
         var connection: HttpURLConnection? = null
         return try {
             connection = URL(url).openConnection() as HttpURLConnection
+            if (connection is HttpsURLConnection) {
+                // Android 5.0/5.1 : TLS 1.2 présent mais pas toujours
+                // activé par défaut, et réserve de certificats trop
+                // ancienne pour la chaîne Let's Encrypt actuelle.
+                // On force TLS 1.2+ et on ajoute la racine ISRG X1
+                // embarquée, sans jamais désactiver la vérification
+                // du certificat ni du nom d'hôte.
+                tlsSocketFactory(context)?.let {
+                    connection.sslSocketFactory = it
+                }
+            }
             connection.connectTimeout = 8000
             connection.readTimeout = 8000
             connection.requestMethod = "GET"
             // Pas de redirection : l'URL Open-Meteo est fixe et en HTTPS.
             connection.instanceFollowRedirects = false
-            if (connection.responseCode != 200) return null
+            if (connection.responseCode != 200) {
+                lastError = "HTTP " + connection.responseCode
+                return null
+            }
             // Réponse bornée : un serveur compromis ou un portail captif
             // ne doit pas pouvoir épuiser la RAM du Keitai.
             val bytes = connection.inputStream.use { input ->
@@ -120,11 +151,144 @@ object Weather {
                 }
                 out.toByteArray()
             }
+            lastError = ""
             JSONObject(String(bytes, Charsets.UTF_8))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            lastError = e.javaClass.simpleName +
+                (e.message?.let { " : " + it.take(120) } ?: "")
             null
         } finally {
             connection?.disconnect()
         }
+    }
+    private var cachedFactory: SSLSocketFactory? = null
+
+    private fun tlsSocketFactory(context: Context): SSLSocketFactory? {
+        cachedFactory?.let { return it }
+        return try {
+            val trustManagers = mutableListOf<TrustManager>()
+            // Gestionnaire par défaut du système.
+            val defaultFactory = TrustManagerFactory.getInstance(
+                TrustManagerFactory.getDefaultAlgorithm()
+            )
+            defaultFactory.init(null as KeyStore?)
+            trustManagers.addAll(defaultFactory.trustManagers)
+            // Racine ISRG X1 embarquée (assets/isrg_root_x1.pem),
+            // absente des réserves Android 5 : la chaîne Open-Meteo
+            // y aboutit, sans elle la météo échoue en silence.
+            try {
+                val certFactory = CertificateFactory.getInstance("X.509")
+                val root = context.assets.open("isrg_root_x1.pem").use {
+                    certFactory.generateCertificate(it)
+                }
+                val keyStore = KeyStore.getInstance(KeyStore.getDefaultType())
+                keyStore.load(null, null)
+                keyStore.setCertificateEntry("isrg-root-x1", root)
+                val bundledFactory = TrustManagerFactory.getInstance(
+                    TrustManagerFactory.getDefaultAlgorithm()
+                )
+                bundledFactory.init(keyStore)
+                trustManagers.addAll(bundledFactory.trustManagers)
+            } catch (_: Exception) {
+                // Sans la racine embarquée, le système seul décide.
+            }
+            val x509 = trustManagers.filterIsInstance<X509TrustManager>()
+            val composite = object : X509TrustManager {
+                override fun checkClientTrusted(
+                    chain: Array<out X509Certificate>?, authType: String?
+                ) {
+                    var last: Exception? = null
+                    for (manager in x509) {
+                        try {
+                            manager.checkClientTrusted(chain, authType)
+                            return
+                        } catch (e: Exception) {
+                            last = e
+                        }
+                    }
+                    throw last ?: java.security.cert.CertificateException(
+                        "aucun gestionnaire de confiance"
+                    )
+                }
+
+                override fun checkServerTrusted(
+                    chain: Array<out X509Certificate>?, authType: String?
+                ) {
+                    var last: Exception? = null
+                    for (manager in x509) {
+                        try {
+                            manager.checkServerTrusted(chain, authType)
+                            return
+                        } catch (e: Exception) {
+                            last = e
+                        }
+                    }
+                    throw last ?: java.security.cert.CertificateException(
+                        "aucun gestionnaire de confiance"
+                    )
+                }
+
+                override fun getAcceptedIssuers(): Array<X509Certificate> =
+                    x509.flatMap { it.acceptedIssuers.toList() }
+                        .distinct().toTypedArray()
+            }
+            val sslContext = SSLContext.getInstance("TLS")
+            sslContext.init(null, arrayOf<TrustManager>(composite), null)
+            val factory = Tls12SocketFactory(sslContext.socketFactory)
+            cachedFactory = factory
+            factory
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Force TLS 1.2 (et 1.3 si présent) sur chaque socket créé. */
+    private class Tls12SocketFactory(
+        private val delegate: SSLSocketFactory
+    ) : SSLSocketFactory() {
+
+        private fun enable(socket: Socket): Socket {
+            if (socket is SSLSocket) {
+                val wanted = listOf("TLSv1.3", "TLSv1.2")
+                    .filter { it in socket.supportedProtocols }
+                if (wanted.isNotEmpty()) {
+                    socket.enabledProtocols = wanted.toTypedArray()
+                }
+            }
+            return socket
+        }
+
+        override fun getDefaultCipherSuites(): Array<String> =
+            delegate.defaultCipherSuites
+
+        override fun getSupportedCipherSuites(): Array<String> =
+            delegate.supportedCipherSuites
+
+        override fun createSocket(): Socket = enable(delegate.createSocket())
+
+        override fun createSocket(
+            host: String?, port: Int
+        ): Socket = enable(delegate.createSocket(host, port))
+
+        override fun createSocket(
+            host: String?, port: Int, localHost: InetAddress?, localPort: Int
+        ): Socket = enable(
+            delegate.createSocket(host, port, localHost, localPort)
+        )
+
+        override fun createSocket(
+            host: InetAddress?, port: Int
+        ): Socket = enable(delegate.createSocket(host, port))
+
+        override fun createSocket(
+            address: InetAddress?, port: Int,
+            localAddress: InetAddress?, localPort: Int
+        ): Socket = enable(
+            delegate.createSocket(address, port, localAddress, localPort)
+        )
+
+        override fun createSocket(
+            socket: Socket?, host: String?, port: Int, autoClose: Boolean
+        ): Socket = enable(delegate.createSocket(socket, host, port, autoClose))
     }
 }

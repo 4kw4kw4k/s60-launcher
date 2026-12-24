@@ -43,6 +43,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("phonePermissionAskedV2", false)
         set(v) = sp.edit().putBoolean("phonePermissionAskedV2", v).apply()
 
+    /**
+     * Dernière route utilisée par le bouton Partage de connexion :
+     * composant hotspot ouvert, ou repli réseau/général avec les
+     * candidats rejetés. Affiché dans Réglages > À propos pour
+     * diagnostiquer les Réglages constructeur sans ADB.
+     */
+    var hotspotRouteDiagnostic: String
+        get() = sp.getString("hotspotRouteDiagnostic", "") ?: ""
+        set(v) = sp.edit().putString("hotspotRouteDiagnostic", v).apply()
+
     /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif. */
     /** Luminosité du launcher 10-255, -1 = suivre le système. */
     var brightness: Int
@@ -69,6 +79,16 @@ class Prefs(context: Context) {
     var showToggles: Boolean
         get() = sp.getBoolean("showToggles", true)
         set(v) = sp.edit().putBoolean("showToggles", v).apply()
+
+    /**
+     * Position de la rangée de raccourcis/interrupteurs sur l'accueil :
+     * false = sous les jauges (défaut historique, inchangé après mise
+     * à jour), true = en bas, juste au-dessus du panneau musical
+     * (ou de la barre des touches si la musique est masquée).
+     */
+    var togglesAboveMusic: Boolean
+        get() = sp.getBoolean("togglesAboveMusic", false)
+        set(v) = sp.edit().putBoolean("togglesAboveMusic", v).apply()
 
     /**
      * Boutons de raccourcis affichés sur l'accueil, dans l'ordre du
@@ -285,6 +305,22 @@ class Prefs(context: Context) {
         sp.edit().putString("customIcons", obj.toString()).apply()
     }
 
+    /**
+     * Icône choisie manuellement dans un pack, par composant :
+     * "packageDuPack|nomDuDrawable". Persistée avec le pack d'origine
+     * pour rester stable si le pack sélectionné change ensuite.
+     */
+    fun packIconChoice(component: String): String? {
+        val obj = readObject("packIconChoices")
+        return if (obj.has(component)) obj.optString(component).ifEmpty { null } else null
+    }
+
+    fun setPackIconChoice(component: String, choice: String?) {
+        val obj = readObject("packIconChoices")
+        if (choice == null) obj.remove(component) else obj.put(component, choice)
+        sp.edit().putString("packIconChoices", obj.toString()).apply()
+    }
+
     data class Folder(val id: String, var name: String)
 
     fun folders(): MutableList<Folder> {
@@ -315,6 +351,59 @@ class Prefs(context: Context) {
         val obj = readObject("folderMap")
         if (folderId == null) obj.remove(component) else obj.put(component, folderId)
         sp.edit().putString("folderMap", obj.toString()).apply()
+    }
+
+    /**
+     * Oublie toutes les références à un package désinstallé : favoris,
+     * ordre, dossier, icône personnalisée et touches programmables.
+     * Retourne les fichiers d'icônes à supprimer par l'appelant.
+     */
+    fun forgetPackage(packageName: String): List<String> {
+        val prefix = "$packageName/"
+        setFavorites(favorites().filterNot { it.startsWith(prefix) })
+        setAppOrder(appOrder().filterNot { it.startsWith(prefix) })
+
+        val foldersObj = readObject("folderMap")
+        val folderKeys = mutableListOf<String>()
+        val folderIterator = foldersObj.keys()
+        while (folderIterator.hasNext()) {
+            val key = folderIterator.next()
+            if (key.startsWith(prefix)) folderKeys.add(key)
+        }
+        folderKeys.forEach { foldersObj.remove(it) }
+        sp.edit().putString("folderMap", foldersObj.toString()).apply()
+
+        val iconsObj = readObject("customIcons")
+        val iconFiles = mutableListOf<String>()
+        val iconKeys = mutableListOf<String>()
+        val iconIterator = iconsObj.keys()
+        while (iconIterator.hasNext()) {
+            val key = iconIterator.next()
+            if (key.startsWith(prefix)) {
+                iconKeys.add(key)
+                iconsObj.optString(key).ifEmpty { null }?.let { iconFiles.add(it) }
+            }
+        }
+        iconKeys.forEach { iconsObj.remove(it) }
+        sp.edit().putString("customIcons", iconsObj.toString()).apply()
+
+        val choicesObj = readObject("packIconChoices")
+        val choiceKeys = mutableListOf<String>()
+        val choiceIterator = choicesObj.keys()
+        while (choiceIterator.hasNext()) {
+            val key = choiceIterator.next()
+            if (key.startsWith(prefix)) choiceKeys.add(key)
+        }
+        choiceKeys.forEach { choicesObj.remove(it) }
+        sp.edit().putString("packIconChoices", choicesObj.toString()).apply()
+
+        if (leftAction.startsWith(ACTION_APP_PREFIX + prefix)) {
+            leftAction = ACTION_MENU
+        }
+        if (rightAction.startsWith(ACTION_APP_PREFIX + prefix)) {
+            rightAction = ACTION_CONTACTS
+        }
+        return iconFiles
     }
 
     fun folderMap(): Map<String, String> {

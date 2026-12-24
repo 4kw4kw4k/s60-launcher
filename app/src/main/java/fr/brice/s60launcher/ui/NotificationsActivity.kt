@@ -48,6 +48,11 @@ class NotificationsActivity : Activity() {
     private lateinit var brightnessSlider: ValueSliderView
     private lateinit var volumeValue: TextView
     private lateinit var brightnessValue: TextView
+    private lateinit var brightnessNote: TextView
+    private var brightnessWarned = false
+    private lateinit var carrierText: TextView
+    private lateinit var connectionText: TextView
+    private var lastNetworkAt = 0L
     private var selectedPos = 0
     private var hasAccess = false
     private var loadedOnce = false
@@ -114,7 +119,54 @@ class NotificationsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         titleBar.addView(SymbianUi.text(this, "Notifications", 16f, bold = true))
+        SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
+
+        // Opérateur et mode de connexion, en plus de l'accueil qui les
+        // conserve dans sa barre d'état. Ligne informative non focusable :
+        // elle ne s'interpose pas dans la navigation D-pad (volume,
+        // luminosité, liste). Opérateur tronquable, mode dans un slot
+        // fixe à droite, jamais tronqué (« Wi-Fi · 4G » entier).
+        val networkRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            background = SymbianUi.panelDrawable(false)
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(6), dp(6), dp(6), 0)
+            }
+        }
+        // Libellé à largeur libre : une largeur fixe de 64 dp le
+        // faisait déborder sur l'opérateur avec la grande police du
+        // Keitai (« RéseBouygues »). Seul l'opérateur, en poids 1,
+        // se tronque proprement.
+        networkRow.addView(
+            SymbianUi.text(this, "Réseau", 13f, SymbianUi.TEXT_DIM, bold = true).apply {
+                maxLines = 1
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
+        )
+        carrierText = SymbianUi.text(this, "", 13f, bold = true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        networkRow.addView(
+            carrierText,
+            LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) }
+        )
+        connectionText = SymbianUi.text(
+            this, "", 13f, bold = true, gravity = Gravity.END
+        ).apply {
+            maxLines = 1
+            // Slot fixe réservé : le mode ne bouge pas et n'est jamais
+            // tronqué, seul l'opérateur cède la place.
+            minWidth = dp(96)
+        }
+        networkRow.addView(connectionText, LinearLayout.LayoutParams(-2, -2))
+        SymbianUi.applyPanel(networkRow, false)
+        column.addView(networkRow)
 
         // Volume et luminosité, adaptés au thème, flèches gauche/droite
         val controls = LinearLayout(this).apply {
@@ -124,12 +176,24 @@ class NotificationsActivity : Activity() {
         }
         volumeSlider = ValueSliderView(this)
         volumeValue = SymbianUi.text(this, "", 13f, bold = true, gravity = Gravity.END)
-        volumeRow = controlRow("Volume", volumeSlider, volumeValue)
+        volumeRow = controlRow("Vol.", volumeSlider, volumeValue)
         brightnessSlider = ValueSliderView(this)
         brightnessValue = SymbianUi.text(this, "", 13f, bold = true, gravity = Gravity.END)
-        brightnessRow = controlRow("Luminosité", brightnessSlider, brightnessValue)
+        brightnessRow = controlRow("Lumi.", brightnessSlider, brightnessValue)
+        SymbianUi.applyPanel(volumeRow, false)
+        SymbianUi.applyPanel(brightnessRow, false)
         controls.addView(volumeRow)
         controls.addView(brightnessRow)
+        // Portée réelle du curseur luminosité, dite dans l'écran :
+        // sans autorisation d'écriture système, seule la fenêtre du
+        // launcher change, pas l'appareil entier.
+        brightnessNote = SymbianUi.text(
+            this, "", 11f, SymbianUi.TEXT_DIM
+        ).apply {
+            setPadding(dp(8), dp(2), dp(8), dp(4))
+            visibility = View.GONE
+        }
+        controls.addView(brightnessNote)
         column.addView(controls)
 
         val content = android.widget.FrameLayout(this).apply {
@@ -173,6 +237,7 @@ class NotificationsActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         deleteAllButton = actionButton("Tout effacer") { deleteAll() }
+        SymbianUi.applyPanel(deleteAllButton, false)
         buttonRow.addView(deleteAllButton, LinearLayout.LayoutParams(0, -2, 1f))
         column.addView(buttonRow)
 
@@ -191,6 +256,7 @@ class NotificationsActivity : Activity() {
         softBar.addView(leftSoftText, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
+        SymbianUi.applyBar(softBar)
         column.addView(softBar)
 
         setContentView(column)
@@ -208,19 +274,22 @@ class NotificationsActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(4)
         }
+        // Libellés courts intentionnels (« Vol. », « Lumi. ») en
+        // largeur libre : jamais de troncature sauvage type
+        // « Lumino », le curseur (poids 1) absorbe la différence.
         addView(
             SymbianUi.text(this@NotificationsActivity, label, 13f, bold = true).apply {
                 maxLines = 1
             },
-            LinearLayout.LayoutParams(dp(104), -2)
+            LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
         )
         slider.layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
         addView(slider)
         value.maxLines = 1
-        value.layoutParams = LinearLayout.LayoutParams(dp(56), -2)
+        value.layoutParams = LinearLayout.LayoutParams(dp(64), -2)
         addView(value)
         setOnFocusChangeListener { view, hasFocus ->
-            view.background = SymbianUi.panelDrawable(hasFocus)
+            SymbianUi.applyPanel(view, hasFocus)
             slider.highlighted = hasFocus
         }
     }
@@ -250,6 +319,17 @@ class NotificationsActivity : Activity() {
         if (brightnessValue.text != brightText) {
             brightnessValue.text = brightText
         }
+        if (::brightnessNote.isInitialized) {
+            val systemAllowed = Compat.canWriteSettings(this)
+            brightnessNote.visibility =
+                if (systemAllowed) View.GONE else View.VISIBLE
+            if (!systemAllowed) {
+                brightnessNote.text =
+                    "Luminosité du launcher seul : l'écriture du réglage " +
+                        "système n'est pas autorisée. OK sur la ligne " +
+                        "Lumi. pour ouvrir l'autorisation."
+            }
+        }
     }
 
     private fun adjustVolume(delta: Int) {
@@ -270,35 +350,54 @@ class NotificationsActivity : Activity() {
             Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS)
         } catch (_: Exception) { 128 }
         if (delta < 0 && current <= 23) {
-            // Cran sous le minimum : retour au réglage système
+            // Cran sous le minimum : retour au réglage système.
             prefs.brightness = -1
             val attrs = window.attributes
             attrs.screenBrightness =
                 android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             window.attributes = attrs
-            brightnessSlider.fraction = 0f
+            // Curseur sur la valeur système réelle, pas à zéro :
+            // « Auto » ne doit pas afficher une position fausse.
+            val system = try {
+                Settings.System.getInt(
+                    contentResolver, Settings.System.SCREEN_BRIGHTNESS
+                )
+            } catch (_: Exception) { 128 }
+            brightnessSlider.fraction = system / 255f
             brightnessValue.text = "Auto"
+            refreshControls()
             return
         }
         val next = (current + delta * 13).coerceIn(10, 255)
         prefs.brightness = next
-        // Effet immédiat dans le launcher, et système si autorisé
+        // Effet immédiat et certain : la fenêtre du launcher. C'est
+        // le repli quand l'écriture système est refusée, et il est
+        // étiqueté comme tel (note sous le curseur + message).
         val attrs = window.attributes
         attrs.screenBrightness = next / 255f
         window.attributes = attrs
-        if (Settings.System.canWrite(this)) {
-            try {
+        var systemApplied = false
+        if (Compat.canWriteSettings(this)) {
+            systemApplied = try {
                 Settings.System.putInt(
                     contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
                     Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
-                )
-                Settings.System.putInt(
+                ) && Settings.System.putInt(
                     contentResolver, Settings.System.SCREEN_BRIGHTNESS, next
                 )
-            } catch (_: Exception) {}
+            } catch (_: Exception) { false }
+        }
+        if (!systemApplied && !brightnessWarned) {
+            brightnessWarned = true
+            Toast.makeText(
+                this,
+                "Luminosité du launcher seul : réglage système non autorisé",
+                Toast.LENGTH_LONG
+            ).show()
         }
         brightnessSlider.fraction = next / 255f
         brightnessValue.text = "${next * 100 / 255} %"
+        refreshControls()
     }
 
     private fun actionButton(label: String, action: () -> Unit): TextView =
@@ -309,7 +408,7 @@ class NotificationsActivity : Activity() {
             isFocusableInTouchMode = true
             setOnClickListener { action() }
             setOnFocusChangeListener { view, hasFocus ->
-                view.background = SymbianUi.panelDrawable(hasFocus)
+                SymbianUi.applyPanel(view, hasFocus)
             }
         }
 
@@ -332,6 +431,23 @@ class NotificationsActivity : Activity() {
         handler.postDelayed({ reload() }, 400L)
     }
 
+    /**
+     * Opérateur + mode de connexion, relus au plus toutes les 10 s
+     * (le sondage notifications tourne toutes les 3 s). Même source
+     * que l'accueil, permission et diagnostic inchangés.
+     */
+    private fun refreshNetwork() {
+        if (!::carrierText.isInitialized) return
+        val nowMs = System.currentTimeMillis()
+        if (lastNetworkAt != 0L && nowMs - lastNetworkAt < 10000L) return
+        lastNetworkAt = nowMs
+        val status = NetworkStatus.read(this)
+        val carrier = status.carrier.ifEmpty { "Aucun opérateur" }
+        if (carrierText.text != carrier) carrierText.text = carrier
+        val connection = status.connectionLabel.ifEmpty { "Hors ligne" }
+        if (connectionText.text != connection) connectionText.text = connection
+    }
+
     private fun reload() {
         val focusedRow = when (currentFocus) {
             volumeRow -> volumeRow
@@ -339,6 +455,7 @@ class NotificationsActivity : Activity() {
             else -> null
         }
         refreshControls()
+        refreshNetwork()
         val accessNow = musicController.hasNotificationAccess()
         MediaNotificationListener.instance?.refresh()
         // Sondage de 3 s : si ni l'accès ni la liste (même référence,
@@ -396,7 +513,7 @@ class NotificationsActivity : Activity() {
     private fun onLeftSoft() {
         if (!hasAccess) {
             try {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS))
+                startActivity(Compat.notificationListenerSettingsIntent())
             } catch (_: Exception) {
                 Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
             }
@@ -503,23 +620,25 @@ class NotificationsActivity : Activity() {
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                     event.keyCode == KeyEvent.KEYCODE_ENTER) &&
                     currentFocus == brightnessRow &&
-                    !Settings.System.canWrite(this) -> {
+                    !Compat.canWriteSettings(this) -> {
                     Toast.makeText(
                         this,
-                        "Autorise la modification des réglages système pour la luminosité partout",
+                        "Autorisez la modification des réglages système " +
+                            "pour la luminosité de tout l'appareil",
                         Toast.LENGTH_LONG
                     ).show()
-                    try {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                                android.net.Uri.parse("package:$packageName")
-                            ).addFlags(
-                                Intent.FLAG_ACTIVITY_NO_HISTORY or
-                                    Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
-                            )
-                        )
-                    } catch (_: Exception) {}
+                    // Écran d'autorisation API 23+ seulement ; avant,
+                    // WRITE_SETTINGS du manifeste suffit déjà. Si
+                    // l'écran n'existe pas sur cet appareil, le dire
+                    // au lieu d'échouer en silence.
+                    if (!Compat.openWriteSettings(this)) {
+                        Toast.makeText(
+                            this,
+                            "Écran d'autorisation introuvable sur cet " +
+                                "appareil : luminosité du launcher seul",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     return true
                 }
                 event.keyCode == KeyEvent.KEYCODE_DEL -> {

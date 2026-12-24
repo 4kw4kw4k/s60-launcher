@@ -148,17 +148,17 @@ class MediaNotificationListener : NotificationListenerService() {
      * entre lignes verrait ses bornes écrasées. Cache borné à 32.
      */
     private fun cachedIcon(sbn: StatusBarNotification): Drawable? {
-        val small = sbn.notification.smallIcon
-        val key = if (small != null &&
-            small.type == android.graphics.drawable.Icon.TYPE_RESOURCE
-        ) {
-            sbn.packageName + "|" + small.resPackage + "|" + small.resId
-        } else if (small == null) {
-            sbn.packageName + "|app"
+        // getSmallIcon()/Icon datent de l'API 23 : avant, icône de
+        // l'application émettrice, mise en cache par package.
+        val key = if (android.os.Build.VERSION.SDK_INT >= 23) {
+            NotificationIconCompat.cacheKey(sbn)
         } else {
+            sbn.packageName + "|app"
+        }
+        if (key == null) {
             // Icône bitmap/URI propre à cette notification : pas de cache.
             return try {
-                shrinkIcon(small.loadDrawable(this))
+                shrinkIcon(NotificationIconCompat.load(this, sbn))
             } catch (_: Exception) {
                 null
             }
@@ -166,8 +166,11 @@ class MediaNotificationListener : NotificationListenerService() {
         if (!iconCache.containsKey(key)) {
             iconCache[key] = try {
                 shrinkIcon(
-                    small?.loadDrawable(this)
-                        ?: packageManager.getApplicationIcon(sbn.packageName)
+                    if (android.os.Build.VERSION.SDK_INT >= 23) {
+                        NotificationIconCompat.load(this, sbn)
+                    } else {
+                        packageManager.getApplicationIcon(sbn.packageName)
+                    }
                 )
             } catch (_: Exception) {
                 null
