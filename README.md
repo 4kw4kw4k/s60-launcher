@@ -5,7 +5,19 @@ built for keitai and flip phones with a physical keyboard. No touchscreen
 required for anything: D-pad, OK, Back, soft keys and number shortcuts
 drive the whole interface.
 
-<!-- Screenshots coming soon. For now, photos of the real phone will do. -->
+## Screenshots
+
+Screenshots by [u/tesla94__](https://www.reddit.com/user/tesla94__/) on
+[r/flipphones](https://www.reddit.com/r/flipphones/), running version 1.7.39
+on a SHARP SHF34 (Android 5.1.1). Thanks!
+
+<p>
+  <img src="docs/screenshots/home.jpg" alt="Home screen" width="240">
+  <img src="docs/screenshots/notifications.jpg" alt="Notifications" width="240">
+  <img src="docs/screenshots/apps.jpg" alt="App menu" width="240">
+  <img src="docs/screenshots/settings.jpg" alt="S60 Settings" width="240">
+  <img src="docs/screenshots/about.jpg" alt="About" width="240">
+</p>
 
 Current version: **1.7.40** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
