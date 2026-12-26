@@ -673,7 +673,14 @@ object SymbianUi {
         activity.window.attributes = attrs
     }
 
-    /** Fenêtre d'options assortie au thème courant. */
+    /**
+     * Fenêtre d'options assortie au thème courant, fond toujours
+     * opaque : sur Android 5.1 (SHF34), le windowBackground du thème
+     * Dialog.Alert est ignoré et le dialogue devient semi-transparent,
+     * illisible sur l'écran derrière. On force donc fond et couleurs
+     * de texte à l'affichage, en un seul endroit pour tous les
+     * dialogues (About, aide, licences, options, confirmations).
+     */
     fun alert(context: Context): android.app.AlertDialog.Builder {
         val theme = when (style) {
             Style.WIN95 -> R.style.DialogRetro
@@ -682,7 +689,63 @@ object SymbianUi {
             Style.NATIVE -> R.style.DialogNative
             Style.AERO -> R.style.DialogAero
         }
-        return android.app.AlertDialog.Builder(context, theme)
+        val background = when (style) {
+            Style.WIN95 -> 0xFFC0C0C0.toInt()
+            Style.MAC -> 0xFFE8EDF2.toInt()
+            Style.FLAT -> 0xFF1B2A38.toInt()
+            Style.NATIVE -> 0xFF212121.toInt()
+            Style.AERO -> 0xFF123F66.toInt()
+        }
+        val foreground = when (style) {
+            Style.WIN95, Style.MAC -> Color.BLACK
+            else -> Color.WHITE
+        }
+        return object : android.app.AlertDialog.Builder(context, theme) {
+            override fun show(): android.app.AlertDialog {
+                val dialog = super.show()
+                dialog.window?.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(background)
+                )
+                dialog.window?.decorView?.let { forceTextColor(it, foreground) }
+                return dialog
+            }
+        }
+    }
+
+    private fun forceTextColor(view: View, color: Int) {
+        if (view is TextView) view.setTextColor(color)
+        if (view is android.view.ViewGroup) {
+            for (i in 0 until view.childCount) forceTextColor(view.getChildAt(i), color)
+        }
+    }
+
+    /**
+     * Libellé d'application (grille, favoris, dossiers) : jamais de
+     * troncature sauvage ni de « ... ». Deux lignes, retour à la
+     * ligne aux mots entiers ; si le nom ne tient toujours pas, il
+     * est abrégé proprement avec un point final, mesuré à la largeur
+     * réelle de la cellule.
+     */
+    fun appLabel(label: TextView, name: String, widthDp: Int) {
+        label.maxLines = 2
+        label.ellipsize = null
+        val widthPx = dp(label.context, widthDp.coerceAtLeast(24))
+        label.text = abbreviateToFit(name, label.paint, widthPx)
+    }
+
+    private fun abbreviateToFit(name: String, paint: android.text.TextPaint, widthPx: Int): String {
+        fun lines(text: String): Int = android.text.StaticLayout(
+            text, paint, widthPx,
+            android.text.Layout.Alignment.ALIGN_CENTER, 1f, 0f, false
+        ).lineCount
+        if (lines(name) <= 2) return name
+        var low = 1
+        var high = name.length
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            if (lines(name.take(mid).trimEnd() + ".") <= 2) low = mid else high = mid - 1
+        }
+        return name.take(low).trimEnd().trimEnd(',', ';', '-') + "."
     }
 
     fun dp(context: Context, value: Int): Int =

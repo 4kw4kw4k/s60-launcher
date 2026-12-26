@@ -1,5 +1,6 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#0b2a4a</item>
         <item name="android:statusBarColor">#071c33</item>
         <item name="android:navigationBarColor">#071c33</item>
@@ -8,6 +9,7 @@
     </style>
 
     <style name="DialogAero" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#123f66</item>
         <item name="android:textColorPrimary">#ffffff</item>
         <item name="android:textColorSecondary">#cfe6f5</item>
@@ -17,6 +19,7 @@
         <item name="android:colorControlActivated">#37c93f</item>
     </style>
     <style name="DialogRetro" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#c0c0c0</item>
         <item name="android:textColorPrimary">#000000</item>
         <item name="android:textColorSecondary">#404040</item>
@@ -26,6 +29,7 @@
         <item name="android:colorControlActivated">#000080</item>
     </style>
     <style name="DialogFlat" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#1b2a38</item>
         <item name="android:textColorPrimary">#ffffff</item>
         <item name="android:textColorSecondary">#b8c9d6</item>
@@ -35,6 +39,7 @@
         <item name="android:colorControlActivated">#2e9be6</item>
     </style>
     <style name="DialogAqua" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#e8edf2</item>
         <item name="android:textColorPrimary">#000000</item>
         <item name="android:textColorSecondary">#555555</item>
@@ -44,6 +49,7 @@
         <item name="android:colorControlActivated">#2e6fd8</item>
     </style>
     <style name="DialogNative" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#212121</item>
         <item name="android:textColorPrimary">#ffffff</item>
         <item name="android:textColorSecondary">#bdbdbd</item>

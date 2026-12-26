@@ -111,7 +111,7 @@
     <string name="s_couvert">"Overcast"</string>
     <string name="s_cpu_moyen_du_launcher_depuis_son_demarra">"Average launcher CPU since it started: "</string>
     <string name="s_cpuidle_temps_d_inactivite_des_curs">"cpuidle (core idle time)"</string>
-    <string name="s_d_un_cur_n">" %% of one core\n"</string>
+    <string name="s_d_un_cur_n">" % of one core\n"</string>
     <string name="s_datanetworktype_abonnement">"dataNetworkType (subscription)"</string>
     <string name="s_decouverte">"discovered %1$s"</string>
     <string name="s_decouverte_reglages">"Settings discovery: %1$s"</string>

@@ -19,7 +19,7 @@ on a SHARP SHF34 (Android 5.1.1). Thanks!
   <img src="docs/screenshots/about.jpg" alt="About" width="240">
 </p>
 
-Current version: **1.7.40** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
+Current version: **1.7.41** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
 
 ## Features

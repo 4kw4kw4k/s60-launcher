@@ -111,7 +111,7 @@
     <string name="s_couvert">"Couvert"</string>
     <string name="s_cpu_moyen_du_launcher_depuis_son_demarra">"CPU moyen du launcher depuis son démarrage : "</string>
     <string name="s_cpuidle_temps_d_inactivite_des_curs">"cpuidle (temps d'inactivité des cœurs)"</string>
-    <string name="s_d_un_cur_n">" %% d'un cœur\n"</string>
+    <string name="s_d_un_cur_n">" % d'un cœur\n"</string>
     <string name="s_datanetworktype_abonnement">"dataNetworkType (abonnement)"</string>
     <string name="s_decouverte">"découverte %1$s"</string>
     <string name="s_decouverte_reglages">"découverte Réglages: %1$s"</string>

@@ -657,11 +657,13 @@ class HomeActivity : Activity() {
                 ))
             }
             val label = SymbianUi.text(this, entry.label, labelSp, SymbianUi.HOME_TEXT, gravity = Gravity.CENTER).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
                 applyHomeShadow(this)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
+            // Deux lignes, mots entiers ou abréviation propre avec point.
+            val metrics = resources.displayMetrics
+            val cellDp = (metrics.widthPixels / metrics.density).toInt() / 5 - 8
+            SymbianUi.appLabel(label, entry.label, cellDp)
             item.addView(iconWrap)
             item.addView(label)
             favoritesRow.addView(item)

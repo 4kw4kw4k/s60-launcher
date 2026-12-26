@@ -774,6 +774,13 @@ class DrawerActivity : Activity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /** Largeur utile d'une cellule de la grille, pour mesurer les libellés. */
+    private fun cellWidthDp(): Int {
+        val metrics = resources.displayMetrics
+        val screenDp = (metrics.widthPixels / metrics.density).toInt()
+        return screenDp / prefs.columns.coerceAtLeast(1) - 8
+    }
+
     private inner class DrawerAdapter : BaseAdapter() {
         override fun getCount(): Int = entries.size
         override fun getItem(position: Int): Entry = entries[position]
@@ -808,10 +815,8 @@ class DrawerActivity : Activity() {
                 val label = SymbianUi.text(
                     this@DrawerActivity, "", labelSp, gravity = Gravity.CENTER
                 ).apply {
-                    // Une seule ligne, hauteur fixe : les rangées de la grille
-                    // gardent toutes la même hauteur, sans se chevaucher.
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    // Deux lignes, mots entiers : voir SymbianUi.appLabel.
+                    maxLines = 2
                     if (SymbianUi.style == SymbianUi.Style.AERO) setShadowLayer(2f, 1f, 1f, Color.BLACK)
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) }
                 }
@@ -826,19 +831,21 @@ class DrawerActivity : Activity() {
             val iconDp = when (prefs.iconSize) { 0 -> 36; 2 -> 56; else -> 46 }
             holder.icon.layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
             holder.label.textSize = when (prefs.textSize) { 0 -> 11f; 2 -> 15f; else -> 13f }
-            view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 62))
+            view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 82))
 
             when (val entry = entries[position]) {
                 is Entry.App -> {
                     holder.icon.setImageDrawable(repo.iconFor(entry.app))
-                    holder.label.text = entry.app.label
+                    SymbianUi.appLabel(holder.label, entry.app.label, cellWidthDp())
                     val n = MediaNotificationListener.badgeCounts[entry.app.packageName] ?: 0
                     holder.badge.text = if (n > 99) "99+" else n.toString()
                     holder.badge.visibility = if (n > 0) View.VISIBLE else View.GONE
                 }
                 is Entry.FolderEntry -> {
                     holder.icon.setImageDrawable(folderDrawable())
-                    holder.label.text = "${entry.folder.name} (${entry.count})"
+                    SymbianUi.appLabel(
+                        holder.label, "${entry.folder.name} (${entry.count})", cellWidthDp()
+                    )
                     holder.badge.visibility = View.GONE
                 }
             }
