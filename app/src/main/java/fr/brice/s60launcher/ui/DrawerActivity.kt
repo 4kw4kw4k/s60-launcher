@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -86,6 +89,7 @@ class DrawerActivity : Activity() {
             return
         }
         SymbianUi.applyBrightness(this, prefs)
+        if (::grid.isInitialized) grid.post { grid.requestFocus() }
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
             recreate()
@@ -149,7 +153,7 @@ class DrawerActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleText = SymbianUi.text(this, "App", 16f, bold = true)
+        titleText = SymbianUi.text(this, L.s(R.string.app_label), 16f, bold = true)
         titleBar.addView(titleText)
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
@@ -184,7 +188,7 @@ class DrawerActivity : Activity() {
         adapter = DrawerAdapter()
         grid.adapter = adapter
         content.addView(grid, FrameLayout.LayoutParams(-1, -1))
-        emptyText = SymbianUi.text(this, "Aucune application", 15f, gravity = Gravity.CENTER).apply {
+        emptyText = SymbianUi.text(this, L.s(R.string.s_aucune_application), 15f, gravity = Gravity.CENTER).apply {
             visibility = View.GONE
         }
         content.addView(
@@ -201,8 +205,8 @@ class DrawerActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         val options = SymbianUi.text(this, "Options", 14f, bold = true)
-        val hint = SymbianUi.text(this, "OK : ouvrir", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
+        val hint = SymbianUi.text(this, L.s(R.string.s_ok_ouvrir), 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
+        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
         options.setOnClickListener { showOptionsForSelected() }
         back.setOnClickListener { goBack() }
         softBar.addView(options, LinearLayout.LayoutParams(0, -2, 1f))
@@ -219,7 +223,7 @@ class DrawerActivity : Activity() {
         val folderMap = prefs.folderMap()
         val folders = prefs.folders()
         entries = if (folderId == null) {
-            titleText.text = "App"
+            titleText.text = L.s(R.string.app_label)
             val folderEntries = folders.map { folder ->
                 Entry.FolderEntry(folder, allApps.count { folderMap[it.component] == folder.id })
             }
@@ -228,7 +232,7 @@ class DrawerActivity : Activity() {
             folderEntries + rootApps
         } else {
             val folder = folders.firstOrNull { it.id == folderId }
-            titleText.text = folder?.name ?: "Dossier"
+            titleText.text = folder?.name ?: L.s(R.string.s_dossier)
             allApps.filter { folderMap[it.component] == folderId }.map { Entry.App(it) }
         }
         emptyText.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
@@ -256,7 +260,7 @@ class DrawerActivity : Activity() {
                 if (entry.app.packageName == packageName) leavingForInternalScreen = true
                 if (!repo.launch(entry.app)) {
                     leavingForInternalScreen = false
-                    Toast.makeText(this, "Impossible d'ouvrir ${entry.app.label}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, L.s(R.string.s_impossible_d_ouvrir, entry.app.label), Toast.LENGTH_SHORT).show()
                 }
             }
             is Entry.FolderEntry -> {
@@ -282,37 +286,37 @@ class DrawerActivity : Activity() {
         val hasCustomIcon = prefs.customIcon(app.component) != null ||
             prefs.packIconChoice(app.component) != null
         val labels = mutableListOf(
-            "Ouvrir",
-            if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
-            "Déplacer avant",
-            "Déplacer après",
-            "Mettre dans un dossier…"
+            L.s(R.string.s_ouvrir),
+            if (isFavorite) L.s(R.string.s_retirer_des_favoris) else L.s(R.string.s_ajouter_aux_favoris),
+            L.s(R.string.s_deplacer_avant),
+            L.s(R.string.s_deplacer_apres),
+            L.s(R.string.s_mettre_dans_un_dossier)
         )
-        if (inFolder) labels.add("Retirer du dossier")
-        labels.add("Changer l'icône (pack)…")
-        labels.add("Icône depuis une image…")
-        if (hasCustomIcon) labels.add("Icône d'origine")
-        labels.add("Informations sur l'application")
-        labels.add("Désinstaller…")
-        labels.add("Réglages du launcher")
+        if (inFolder) labels.add(L.s(R.string.s_retirer_du_dossier))
+        labels.add(L.s(R.string.s_changer_l_icone_pack))
+        labels.add(L.s(R.string.s_icone_depuis_une_image))
+        if (hasCustomIcon) labels.add(L.s(R.string.s_icone_d_origine_2))
+        labels.add(L.s(R.string.s_informations_sur_l_application))
+        labels.add(L.s(R.string.s_desinstaller_3))
+        labels.add(L.s(R.string.s_reglages_du_launcher))
 
         SymbianUi.alert(this)
             .setTitle(app.label)
             .setItems(labels.toTypedArray()) { _, which ->
                 when (labels[which]) {
-                    "Ouvrir" -> repo.launch(app)
-                    "Ajouter aux favoris" -> toggleFavorite(app, true)
-                    "Retirer des favoris" -> toggleFavorite(app, false)
-                    "Déplacer avant" -> moveApp(app, -1)
-                    "Déplacer après" -> moveApp(app, +1)
-                    "Mettre dans un dossier…" -> chooseFolder(app)
-                    "Retirer du dossier" -> {
+                    L.s(R.string.s_ouvrir) -> repo.launch(app)
+                    L.s(R.string.s_ajouter_aux_favoris) -> toggleFavorite(app, true)
+                    L.s(R.string.s_retirer_des_favoris) -> toggleFavorite(app, false)
+                    L.s(R.string.s_deplacer_avant) -> moveApp(app, -1)
+                    L.s(R.string.s_deplacer_apres) -> moveApp(app, +1)
+                    L.s(R.string.s_mettre_dans_un_dossier) -> chooseFolder(app)
+                    L.s(R.string.s_retirer_du_dossier) -> {
                         prefs.setFolderOf(app.component, null)
                         reload()
                     }
-                    "Changer l'icône (pack)…" -> pickPackIcon(app)
-                    "Icône depuis une image…" -> pickCustomIcon(app)
-                    "Icône d'origine" -> {
+                    L.s(R.string.s_changer_l_icone_pack) -> pickPackIcon(app)
+                    L.s(R.string.s_icone_depuis_une_image) -> pickCustomIcon(app)
+                    L.s(R.string.s_icone_d_origine_2) -> {
                         // Supprimer aussi le fichier : l'image importée
                         // ne doit pas rester dans le stockage privé.
                         prefs.customIcon(app.component)?.let { old ->
@@ -325,9 +329,9 @@ class DrawerActivity : Activity() {
                         repo.clearIconCache()
                         reload()
                     }
-                    "Informations sur l'application" -> openAppInfo(app)
-                    "Désinstaller…" -> requestUninstall(app)
-                    "Réglages du launcher" -> {
+                    L.s(R.string.s_informations_sur_l_application) -> openAppInfo(app)
+                    L.s(R.string.s_desinstaller_3) -> requestUninstall(app)
+                    L.s(R.string.s_reglages_du_launcher) -> {
                         leavingForInternalScreen = true
                         startActivity(Intent(this, SettingsActivity::class.java))
                     }
@@ -337,19 +341,19 @@ class DrawerActivity : Activity() {
     }
 
     private fun showFolderOptions(folder: Prefs.Folder) {
-        val labels = arrayOf("Ouvrir", "Renommer", "Supprimer le dossier")
+        val labels = arrayOf(L.s(R.string.s_ouvrir), L.s(R.string.s_renommer), L.s(R.string.s_supprimer_le_dossier))
         SymbianUi.alert(this)
             .setTitle(folder.name)
             .setItems(labels) { _, which ->
                 when (labels[which]) {
-                    "Ouvrir" -> openEntry(selectedPos)
-                    "Renommer" -> promptFolderName(folder.name) { name ->
+                    L.s(R.string.s_ouvrir) -> openEntry(selectedPos)
+                    L.s(R.string.s_renommer) -> promptFolderName(folder.name) { name ->
                         val folders = prefs.folders()
                         folders.firstOrNull { it.id == folder.id }?.name = name
                         prefs.setFolders(folders)
                         reload()
                     }
-                    "Supprimer le dossier" -> {
+                    L.s(R.string.s_supprimer_le_dossier) -> {
                         prefs.folderMap()
                             .filterValues { it == folder.id }
                             .keys.forEach { prefs.setFolderOf(it, null) }
@@ -365,7 +369,7 @@ class DrawerActivity : Activity() {
         val favorites = prefs.favorites().toMutableList()
         if (add) {
             if (favorites.size >= 5) {
-                Toast.makeText(this, "5 favoris maximum sur l'accueil", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, L.s(R.string.s_5_favoris_maximum_sur_l_accueil), Toast.LENGTH_SHORT).show()
                 return
             }
             if (!favorites.contains(app.component)) favorites.add(app.component)
@@ -375,7 +379,7 @@ class DrawerActivity : Activity() {
         prefs.setFavorites(favorites)
         Toast.makeText(
             this,
-            if (add) "${app.label} ajouté aux favoris" else "${app.label} retiré des favoris",
+            if (add) L.s(R.string.s_ajoute_aux_favoris, app.label) else L.s(R.string.s_retire_des_favoris, app.label),
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -408,9 +412,9 @@ class DrawerActivity : Activity() {
 
     private fun chooseFolder(app: AppEntry) {
         val folders = prefs.folders()
-        val labels = (folders.map { it.name } + "＋ Nouveau dossier…").toTypedArray()
+        val labels = (folders.map { it.name } + L.s(R.string.s_nouveau_dossier)).toTypedArray()
         SymbianUi.alert(this)
-            .setTitle("Dossier pour ${app.label}")
+            .setTitle(L.s(R.string.s_dossier_pour, app.label))
             .setItems(labels) { _, which ->
                 if (which < folders.size) {
                     prefs.setFolderOf(app.component, folders[which].id)
@@ -433,17 +437,17 @@ class DrawerActivity : Activity() {
         val input = EditText(this).apply {
             setText(initial)
             setSelection(text.length)
-            hint = "Nom du dossier"
+            hint = L.s(R.string.s_nom_du_dossier)
             setSingleLine(true)
         }
         SymbianUi.alert(this)
-            .setTitle("Nom du dossier")
+            .setTitle(L.s(R.string.s_nom_du_dossier))
             .setView(input)
             .setPositiveButton("OK") { _, _ ->
                 val name = input.text.toString().trim().take(60)
                 if (name.isNotEmpty()) onOk(name)
             }
-            .setNegativeButton("Annuler", null)
+            .setNegativeButton(L.s(R.string.s_annuler), null)
             .show()
         input.requestFocus()
     }
@@ -452,7 +456,7 @@ class DrawerActivity : Activity() {
         if (prefs.iconPack.isEmpty()) {
             Toast.makeText(
                 this,
-                "Aucun pack sélectionné : Réglages S60 > Pack d'icônes",
+                L.s(R.string.s_aucun_pack_selectionne_reglages_s60_pack),
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -477,7 +481,7 @@ class DrawerActivity : Activity() {
         }
         if (!ImagePicker.launch(this, REQUEST_CUSTOM_ICON)) {
             leavingForInternalScreen = false
-            Toast.makeText(this, "Aucune galerie disponible", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_aucune_galerie_disponible), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -503,7 +507,7 @@ class DrawerActivity : Activity() {
             } else {
                 Toast.makeText(
                     this,
-                    "Permission refusée : impossible de lire l'image choisie",
+                    L.s(R.string.s_permission_refusee_impossible_de_lire_l),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -531,7 +535,7 @@ class DrawerActivity : Activity() {
         )
         if (error != null) {
             Toast.makeText(
-                this, "Impossible de lire l'image : $error", Toast.LENGTH_LONG
+                this, L.s(R.string.s_impossible_de_lire_l_image, error), Toast.LENGTH_LONG
             ).show()
             return
         }
@@ -544,9 +548,9 @@ class DrawerActivity : Activity() {
         if (app.packageName == packageName) {
             showProtectedAppMessage(
                 app,
-                "S60 Launcher ne peut pas se désinstaller lui-même depuis " +
-                    "son propre menu. Passe par les réglages Android si tu " +
-                    "veux vraiment le retirer."
+                L.s(R.string.s_s60_launcher_ne_peut_pas_se_desinstaller) +
+                    L.s(R.string.s_son_propre_menu_passe_par_les_reglages_a) +
+                    L.s(R.string.s_veux_vraiment_le_retirer)
             )
             return
         }
@@ -554,7 +558,7 @@ class DrawerActivity : Activity() {
             packageManager.getApplicationInfo(app.packageName, 0).flags
         } catch (_: Exception) {
             Toast.makeText(
-                this, "${app.label} est déjà introuvable", Toast.LENGTH_LONG
+                this, L.s(R.string.s_est_deja_introuvable, app.label), Toast.LENGTH_LONG
             ).show()
             reload()
             return
@@ -564,23 +568,23 @@ class DrawerActivity : Activity() {
         ) {
             showProtectedAppMessage(
                 app,
-                "Application système protégée : Android ne permet pas de " +
-                    "la désinstaller depuis le launcher. Les informations " +
-                    "système peuvent parfois proposer de désactiver " +
-                    "l'application ou de retirer ses mises à jour."
+                L.s(R.string.s_application_systeme_protegee_android_ne) +
+                    L.s(R.string.s_la_desinstaller_depuis_le_launcher_les_i) +
+                    L.s(R.string.s_systeme_peuvent_parfois_proposer_de_desa) +
+                    L.s(R.string.s_l_application_ou_de_retirer_ses_mises_a)
             )
             return
         }
 
         val dialog = SymbianUi.alert(this)
-            .setTitle("Désinstaller ${app.label} ?")
+            .setTitle(L.s(R.string.s_desinstaller_2, app.label))
             .setMessage(
-                "Android affichera ensuite sa propre confirmation. " +
-                    "Si la désinstallation réussit, l'application sera " +
-                    "aussi retirée des favoris et de son dossier."
+                L.s(R.string.s_android_affichera_ensuite_sa_propre_conf) +
+                    L.s(R.string.s_si_la_desinstallation_reussit_l_applicat) +
+                    L.s(R.string.s_aussi_retiree_des_favoris_et_de_son_doss)
             )
-            .setNegativeButton("Annuler", null)
-            .setPositiveButton("Désinstaller") { _, _ ->
+            .setNegativeButton(L.s(R.string.s_annuler), null)
+            .setPositiveButton(L.s(R.string.s_desinstaller)) { _, _ ->
                 launchSystemUninstaller(app)
             }
             .create()
@@ -595,8 +599,8 @@ class DrawerActivity : Activity() {
         SymbianUi.alert(this)
             .setTitle(app.label)
             .setMessage(message)
-            .setNegativeButton("Fermer", null)
-            .setPositiveButton("Informations") { _, _ -> openAppInfo(app) }
+            .setNegativeButton(L.s(R.string.s_fermer), null)
+            .setPositiveButton(L.s(R.string.s_informations)) { _, _ -> openAppInfo(app) }
             .show()
     }
 
@@ -620,7 +624,7 @@ class DrawerActivity : Activity() {
             pendingUninstallComponent = null
             Toast.makeText(
                 this,
-                "Désinstallateur Android indisponible : " +
+                L.s(R.string.s_desinstallateur_android_indisponible) +
                     (e.javaClass.simpleName),
                 Toast.LENGTH_LONG
             ).show()
@@ -648,7 +652,7 @@ class DrawerActivity : Activity() {
         }
         if (stillInstalled) {
             Toast.makeText(
-                this, "Désinstallation annulée", Toast.LENGTH_SHORT
+                this, L.s(R.string.s_desinstallation_annulee), Toast.LENGTH_SHORT
             ).show()
             reload()
             val restored = entries.indexOfFirst {
@@ -668,7 +672,7 @@ class DrawerActivity : Activity() {
         }
         repo.clearIconCache()
         Toast.makeText(
-            this, "$label désinstallée", Toast.LENGTH_SHORT
+            this, L.s(R.string.s_desinstallee, label), Toast.LENGTH_SHORT
         ).show()
         // selectedPos garde le même index : reload() le borne si
         // l'application supprimée était la dernière de la grille.
@@ -687,6 +691,8 @@ class DrawerActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Keys.record(event)
+        Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
         // Touche maintenue : pas de rafale d'options/ouvertures.
         // Les flèches gardent leur répétition (navigation).
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&

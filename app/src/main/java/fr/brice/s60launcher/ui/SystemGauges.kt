@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Canvas
@@ -176,7 +179,7 @@ object SystemStats {
     private var smoothedCpu = -1.0
 
     /** Source ayant fourni la dernière mesure CPU (diagnostic À propos). */
-    var cpuSource: String = "aucune mesure pour l'instant"
+    var cpuSource: String = L.s(R.string.s_aucune_mesure_pour_l_instant)
         private set
 
     /**
@@ -201,13 +204,13 @@ object SystemStats {
     private fun cpuFromSource(index: Int): Pair<Int, String>? = when (index) {
         0 -> cpuFromProcStat()?.let { it to "/proc/stat" }
         1 -> cpuFromCpuIdle()?.let {
-            it to "cpuidle (temps d'inactivité des cœurs)"
+            it to L.s(R.string.s_cpuidle_temps_d_inactivite_des_curs)
         }
-        2 -> cpuFromSchedStat()?.let { it to "/proc/schedstat (ordonnanceur)" }
+        2 -> cpuFromSchedStat()?.let { it to L.s(R.string.s_proc_schedstat_ordonnanceur) }
         3 -> cpuFromCgroup()?.let { it to "cgroup cpu.stat" }
         4 -> cpuFromLoadAverage()?.let { it to "/proc/loadavg" }
         else -> cpuFromFrequency()?.let {
-            it to "fréquence des cœurs (approximation)"
+            it to L.s(R.string.s_frequence_des_curs_approximation)
         }
     }
 

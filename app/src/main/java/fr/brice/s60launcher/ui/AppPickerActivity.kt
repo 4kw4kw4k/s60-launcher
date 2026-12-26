@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
@@ -50,6 +53,7 @@ class AppPickerActivity : Activity() {
             return
         }
         SymbianUi.applyBrightness(this, prefs)
+        if (::list.isInitialized) list.post { list.requestFocus() }
     }
 
     // Touche Home : fermer le sélecteur et, en cascade, les réglages
@@ -74,9 +78,9 @@ class AppPickerActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         val title = when (mode) {
-            MODE_SOFTKEY_LEFT -> "Touche gauche : application"
-            MODE_SOFTKEY_RIGHT -> "Touche droite : application"
-            else -> "Applications favorites (5 max)"
+            MODE_SOFTKEY_LEFT -> L.s(R.string.s_touche_gauche_application)
+            MODE_SOFTKEY_RIGHT -> L.s(R.string.s_touche_droite_application)
+            else -> L.s(R.string.s_applications_favorites_5_max)
         }
         titleBar.addView(SymbianUi.text(this, title, 16f, bold = true))
         SymbianUi.applyBar(titleBar)
@@ -112,10 +116,10 @@ class AppPickerActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         val select = SymbianUi.text(
-            this, if (mode == MODE_FAVORITES) "Cocher" else "Choisir", 14f, bold = true
+            this, if (mode == MODE_FAVORITES) L.s(R.string.s_cocher) else L.s(R.string.s_choisir), 14f, bold = true
         )
         val hint = SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
+        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
         select.setOnClickListener { choose(selectedPos) }
         back.setOnClickListener { finish() }
         softBar.addView(select, LinearLayout.LayoutParams(0, -2, 1f))
@@ -156,7 +160,7 @@ class AppPickerActivity : Activity() {
                     favorites.remove(app.component)
                 } else {
                     if (favorites.size >= 5) {
-                        Toast.makeText(this, "5 maximum", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, L.s(R.string.s_5_maximum), Toast.LENGTH_SHORT).show()
                         return
                     }
                     favorites.add(app.component)
@@ -169,6 +173,8 @@ class AppPickerActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Keys.record(event)
+        Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
         // Touche maintenue : ne pas cocher/décocher en rafale.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&
             event.keyCode !in intArrayOf(

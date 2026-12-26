@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Context
@@ -41,7 +44,7 @@ object HomeRole {
                 )
                 Toast.makeText(
                     activity,
-                    "Choisissez S60 Launcher comme application d'accueil",
+                    L.s(R.string.s_choisissez_s60_launcher_comme_applicatio),
                     Toast.LENGTH_LONG
                 ).show()
                 return true
@@ -51,8 +54,8 @@ object HomeRole {
         }
         Toast.makeText(
             activity,
-            "Ouvrez Réglages Android > Applications > " +
-                "Applications par défaut > Accueil",
+            L.s(R.string.s_ouvrez_reglages_android_applications) +
+                L.s(R.string.s_applications_par_defaut_accueil),
             Toast.LENGTH_LONG
         ).show()
         return false
@@ -69,7 +72,7 @@ object HomeRole {
                 if (roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
                     Toast.makeText(
                         activity,
-                        "S60 Launcher est déjà le launcher par défaut",
+                        L.s(R.string.s_s60_launcher_est_deja_le_launcher_par_de),
                         Toast.LENGTH_LONG
                     ).show()
                 } else {
@@ -99,8 +102,8 @@ object HomeRole {
         } catch (_: Exception) {
             Toast.makeText(
                 activity,
-                "Ouvrez Réglages Android > Applications > " +
-                    "Applications par défaut > Accueil",
+                L.s(R.string.s_ouvrez_reglages_android_applications) +
+                    L.s(R.string.s_applications_par_defaut_accueil),
                 Toast.LENGTH_LONG
             ).show()
             false

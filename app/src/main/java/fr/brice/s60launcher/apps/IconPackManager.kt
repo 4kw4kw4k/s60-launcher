@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.apps
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -273,7 +276,7 @@ object IconPackManager {
         override fun read(): Int {
             val value = delegate.read()
             if (value >= 0 && ++total > maxBytes) {
-                throw java.io.IOException("appfilter trop volumineux")
+                throw java.io.IOException(L.s(R.string.s_appfilter_trop_volumineux))
             }
             return value
         }
@@ -282,7 +285,7 @@ object IconPackManager {
             if (read > 0) {
                 total += read
                 if (total > maxBytes) {
-                    throw java.io.IOException("appfilter trop volumineux")
+                    throw java.io.IOException(L.s(R.string.s_appfilter_trop_volumineux))
                 }
             }
             return read

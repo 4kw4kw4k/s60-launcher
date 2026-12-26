@@ -47,7 +47,7 @@ class AppRepository(private val context: Context) {
         } catch (_: Exception) {
             emptyList()
         }
-        val collator = Collator.getInstance(Locale.getDefault()).apply { strength = Collator.PRIMARY }
+        val collator = Collator.getInstance(fr.brice.s60launcher.L.locale()).apply { strength = Collator.PRIMARY }
         val apps = resolved
             // On masque l'écran d'accueil lui-même, mais on garde l'entrée
             // « Réglages S60 » (activity-alias) visible dans le menu.

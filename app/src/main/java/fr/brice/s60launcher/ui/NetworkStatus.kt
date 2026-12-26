@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -126,7 +129,7 @@ object NetworkStatus {
             typeLabel.isNotEmpty() -> typeLabel
             transportLabel.isNotEmpty() -> transportLabel
             carrier.isNotEmpty() -> ""
-            else -> "Hors ligne"
+            else -> L.s(R.string.s_hors_ligne)
         }
         // Mode de connexion pour Notifications : le transport actif
         // d'abord (Wi-Fi/LAN), avec le type mobile en complément quand
@@ -139,7 +142,7 @@ object NetworkStatus {
                 typeLabel.ifEmpty { "Mobile" }
             typeLabel.isNotEmpty() -> typeLabel
             registered -> "Mobile"
-            else -> "Hors ligne"
+            else -> L.s(R.string.s_hors_ligne)
         }
         return Status(bars, carrier, label, source, connectionLabel)
     }
@@ -165,7 +168,7 @@ object NetworkStatus {
         context: Context,
         tm: TelephonyManager?
     ): Pair<String, String> {
-        if (tm == null) return "" to "aucun service téléphonie"
+        if (tm == null) return "" to L.s(R.string.s_aucun_service_telephonie)
         // 1. Type de la connexion de données (le plus juste quand la
         //    data mobile est active). API 24+ seulement ; avant, le
         //    networkType générique ci-dessous donne le même signe.
@@ -185,9 +188,9 @@ object NetworkStatus {
         //    sur un slot vide alors que la SIM est sur l'autre.
         for (subTm in subscriptionManagers(context, tm)) {
             rawLabel(safeInt { @Suppress("MissingPermission") subTm.dataNetworkType })
-                .let { if (it.isNotEmpty()) return it to "dataNetworkType (abonnement)" }
+                .let { if (it.isNotEmpty()) return it to L.s(R.string.s_datanetworktype_abonnement) }
             rawLabel(safeInt { @Suppress("MissingPermission") subTm.voiceNetworkType })
-                .let { if (it.isNotEmpty()) return it to "voiceNetworkType (abonnement)" }
+                .let { if (it.isNotEmpty()) return it to L.s(R.string.s_voicenetworktype_abonnement) }
         }
         // 5. Android 11+ : technologie d'accès de l'enregistrement WWAN.
         if (Build.VERSION.SDK_INT >= 30) {
@@ -202,7 +205,7 @@ object NetworkStatus {
         // 7. Dernier type annoncé par PhoneStateListener.
         rawLabel(listenerRawType)
             .let { if (it.isNotEmpty()) return it to "PhoneStateListener" }
-        return "" to "aucune source (permission ou enregistrement)"
+        return "" to L.s(R.string.s_aucune_source_permission_ou_enregistreme)
     }
 
     /** TelephonyManager par abonnement actif, data par défaut d'abord. */
@@ -390,11 +393,11 @@ object NetworkStatus {
             "$v (${rawName(v)})" +
                 rawLabel(v).let { if (it.isEmpty()) "" else " → $it" }
         } catch (e: Exception) {
-            "erreur ${e.javaClass.simpleName}"
+            L.s(R.string.s_erreur, e.javaClass.simpleName)
         }
         val status = read(context)
         val serviceState = if (Build.VERSION.SDK_INT < 26) {
-            "indisponible (Android " + Build.VERSION.RELEASE +
+            L.s(R.string.s_indisponible_android) + Build.VERSION.RELEASE +
                 ", API " + Build.VERSION.SDK_INT + " < 26)"
         } else try {
             @Suppress("MissingPermission")
@@ -405,16 +408,16 @@ object NetworkStatus {
                     ServiceState.STATE_OUT_OF_SERVICE -> "OUT_OF_SERVICE"
                     ServiceState.STATE_EMERGENCY_ONLY -> "EMERGENCY_ONLY"
                     ServiceState.STATE_POWER_OFF -> "POWER_OFF"
-                    else -> "état ${state.state}"
+                    else -> L.s(R.string.s_etat, state.state)
                 }
-                "$name, opérateur « ${state.operatorAlphaLong ?: ""} »" +
+                L.s(R.string.diag_operator, name, state.operatorAlphaLong ?: "") +
                     if (state.roaming) ", roaming" else ""
             }
         } catch (e: Exception) {
-            "erreur ${e.javaClass.simpleName}"
+            L.s(R.string.s_erreur, e.javaClass.simpleName)
         }
         val subscriptions = if (Build.VERSION.SDK_INT < 22) {
-            "indisponible (API " + Build.VERSION.SDK_INT + " < 22)"
+            L.s(R.string.s_indisponible_api) + Build.VERSION.SDK_INT + " < 22)"
         } else try {
             val sm = Compat.service<SubscriptionManager>(
                 context, "telephony_subscription_service"
@@ -422,28 +425,28 @@ object NetworkStatus {
             @Suppress("MissingPermission")
             val count = sm?.activeSubscriptionInfoList?.size ?: 0
             if (Build.VERSION.SDK_INT >= 24) {
-                "$count actif(s), data par défaut " +
+                L.s(R.string.s_actif_s_data_par_defaut, count) +
                     SubscriptionManager.getDefaultDataSubscriptionId()
             } else {
-                "$count actif(s)"
+                L.s(R.string.s_actif_s, count)
             }
         } catch (e: Exception) {
-            "erreur ${e.javaClass.simpleName}"
+            L.s(R.string.s_erreur, e.javaClass.simpleName)
         }
         val displayInfo = when {
             Build.VERSION.SDK_INT < 30 ->
-                "indisponible (Android ${Build.VERSION.RELEASE}, API " +
+                L.s(R.string.s_indisponible_android_api, Build.VERSION.RELEASE) +
                     "${Build.VERSION.SDK_INT} < 30)"
             listenerDisplayRaw.isNotEmpty() -> listenerDisplayRaw
-            else -> "aucun événement reçu pour l'instant"
+            else -> L.s(R.string.s_aucun_evenement_recu_pour_l_instant)
         }
         return buildString {
-            append("Réseau mobile (diagnostic) :\n")
+            append(L.s(R.string.s_reseau_mobile_diagnostic_n))
             append(
-                "• Permission READ_PHONE_STATE : " +
-                    if (hasPhonePermission(context)) "accordée" else "NON accordée"
+                L.s(R.string.s_permission_read_phone_state) +
+                    if (hasPhonePermission(context)) L.s(R.string.s_accordee) else L.s(R.string.s_non_accordee)
             )
-            append("\n• Opérateur brut : « ")
+            append(L.s(R.string.s_n_operateur_brut))
             append(
                 try {
                     tm?.networkOperatorName ?: ""
@@ -451,7 +454,7 @@ object NetworkStatus {
                     ""
                 }
             )
-            append(" », SIM : « ")
+            append(L.s(R.string.s_sim))
             append(
                 try {
                     tm?.simOperatorName ?: ""
@@ -460,46 +463,46 @@ object NetworkStatus {
                 }
             )
             append(" »")
-            append("\n• dataNetworkType : ")
+            append(L.s(R.string.s_n_datanetworktype))
             append(
                 if (Build.VERSION.SDK_INT >= 24) {
                     raw { @Suppress("MissingPermission") tm?.dataNetworkType ?: 0 }
                 } else {
-                    "indisponible (API " + Build.VERSION.SDK_INT + " < 24)"
+                    L.s(R.string.s_indisponible_api) + Build.VERSION.SDK_INT + " < 24)"
                 }
             )
-            append("\n• voiceNetworkType : ")
+            append(L.s(R.string.s_n_voicenetworktype))
             append(
                 if (Build.VERSION.SDK_INT >= 24) {
                     raw { @Suppress("MissingPermission") tm?.voiceNetworkType ?: 0 }
                 } else {
-                    "indisponible (API " + Build.VERSION.SDK_INT + " < 24)"
+                    L.s(R.string.s_indisponible_api) + Build.VERSION.SDK_INT + " < 24)"
                 }
             )
             @Suppress("DEPRECATION")
-            append("\n• networkType : ")
+            append(L.s(R.string.s_n_networktype))
             @Suppress("DEPRECATION")
             append(raw { tm?.networkType ?: 0 })
-            append("\n• ServiceState : ")
+            append(L.s(R.string.s_n_servicestate))
             append(serviceState)
-            append("\n• Abonnements : ")
+            append(L.s(R.string.s_n_abonnements))
             append(subscriptions)
-            append("\n• TelephonyDisplayInfo : ")
+            append(L.s(R.string.s_n_telephonydisplayinfo))
             append(displayInfo)
-            append("\n• PhoneStateListener : ")
+            append(L.s(R.string.s_n_phonestatelistener))
             append(
                 if (listenerRawType == TelephonyManager.NETWORK_TYPE_UNKNOWN) {
-                    "aucun type reçu"
+                    L.s(R.string.s_aucun_type_recu)
                 } else {
                     "$listenerRawType (${rawName(listenerRawType)})"
                 }
             )
-            append("\n• Affiché : « ")
+            append(L.s(R.string.s_n_affiche))
             append(
                 listOf(status.carrier, status.typeLabel)
                     .filter { it.isNotEmpty() }.joinToString(" · ")
             )
-            append(" » (source : ")
+            append(L.s(R.string.s_source))
             append(status.source)
             append(")")
         }

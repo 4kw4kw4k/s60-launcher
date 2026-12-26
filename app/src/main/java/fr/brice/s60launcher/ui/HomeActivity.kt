@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,6 +17,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -43,6 +47,7 @@ class HomeActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private var appliedTheme: Int? = null
+    private var appliedLanguage: String? = null
     private var appliedStyle: SymbianUi.Style? = null
     private var appliedContrast: String? = null
     private lateinit var repo: AppRepository
@@ -107,7 +112,10 @@ class HomeActivity : Activity() {
     private var cachedNetworkAt = 0L
     private val clockFormat24 = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val clockFormat12 = SimpleDateFormat("h:mm a", Locale.getDefault())
-    private val dateFormat = SimpleDateFormat("EEEE d MMMM", Locale.FRENCH)
+    private fun dateFormat() = SimpleDateFormat(
+        if (fr.brice.s60launcher.L.isEnglish()) "EEEE, d MMMM" else "EEEE d MMMM",
+        fr.brice.s60launcher.L.locale()
+    )
     private var lastBadgeCounts: Map<String, Int> = emptyMap()
     private var cachedAllApps: List<AppEntry> = emptyList()
     private val ticker = object : Runnable {
@@ -155,6 +163,7 @@ class HomeActivity : Activity() {
         prefs = Prefs(this)
         SymbianUi.refreshTheme(this, prefs)
         appliedTheme = SymbianUi.currentThemeBase()
+        appliedLanguage = fr.brice.s60launcher.L.locale().language
         appliedStyle = SymbianUi.style
         appliedContrast = SymbianUi.homeContrastKey
         repo = AppRepository(this)
@@ -193,6 +202,7 @@ class HomeActivity : Activity() {
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() ||
+            appliedLanguage != fr.brice.s60launcher.L.locale().language ||
             appliedStyle != SymbianUi.style ||
             appliedContrast != SymbianUi.homeContrastKey
         ) {
@@ -200,6 +210,11 @@ class HomeActivity : Activity() {
             return
         }
         hideSystemBars()
+        // Focus clavier garanti dès l'ouverture, même si le firmware
+        // démarre en mode tactile/pointeur (Kyocera KYF42).
+        window.decorView.isFocusable = true
+        window.decorView.isFocusableInTouchMode = true
+        window.decorView.requestFocus()
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         registerPhoneListener()
         refreshAll()
@@ -385,7 +400,7 @@ class HomeActivity : Activity() {
         listOf(
             GaugeKind.RAM to "RAM",
             GaugeKind.CPU to "CPU",
-            GaugeKind.INTERNAL to "Interne",
+            GaugeKind.INTERNAL to L.s(R.string.s_interne),
             GaugeKind.SD to "SD"
         ).forEach { (kind, name) ->
             val item = LinearLayout(this).apply {
@@ -474,7 +489,7 @@ class HomeActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        leftSoftText = SymbianUi.text(this, "App", 14f, bold = true)
+        leftSoftText = SymbianUi.text(this, L.s(R.string.app_label), 14f, bold = true)
         centerHintText = SymbianUi.text(this, "OK", 11f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -684,7 +699,7 @@ class HomeActivity : Activity() {
         gaugeCalls++
         if (gaugeCalls % 12 == 1) {
             update(
-                GaugeKind.INTERNAL, "Interne",
+                GaugeKind.INTERNAL, L.s(R.string.s_interne),
                 SystemStats.storagePercent(SystemStats.internalPath())
             )
             val sd = SystemStats.sdPath(this)
@@ -901,7 +916,7 @@ class HomeActivity : Activity() {
             }
             if (cm == null || cameraId == null) {
                 Toast.makeText(
-                    this, "Pas de flash sur cet appareil", Toast.LENGTH_SHORT
+                    this, L.s(R.string.s_pas_de_flash_sur_cet_appareil), Toast.LENGTH_SHORT
                 ).show()
                 return
             }
@@ -912,7 +927,7 @@ class HomeActivity : Activity() {
             cm.setTorchMode(cameraId, !currentlyOn)
             torchOn = !currentlyOn
         } catch (_: Exception) {
-            Toast.makeText(this, "Torche indisponible", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_torche_indisponible), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -964,7 +979,7 @@ class HomeActivity : Activity() {
             ) {
                 cam.release()
                 Toast.makeText(
-                    this, "Pas de flash sur cet appareil", Toast.LENGTH_SHORT
+                    this, L.s(R.string.s_pas_de_flash_sur_cet_appareil), Toast.LENGTH_SHORT
                 ).show()
                 return
             }
@@ -978,7 +993,7 @@ class HomeActivity : Activity() {
             try { legacyTorchCamera?.release() } catch (_: Exception) {}
             legacyTorchCamera = null
             torchOn = false
-            Toast.makeText(this, "Torche indisponible", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_torche_indisponible), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1066,9 +1081,9 @@ class HomeActivity : Activity() {
         Toast.makeText(
             this,
             when {
-                next < 0 -> "Luminosité : Auto"
-                systemApplied -> "Luminosité : ${next * 100 / 255} %"
-                else -> "Luminosité du launcher seul : ${next * 100 / 255} %"
+                next < 0 -> L.s(R.string.s_luminosite_auto)
+                systemApplied -> L.s(R.string.s_luminosite, next * 100 / 255)
+                else -> L.s(R.string.s_luminosite_du_launcher_seul, next * 100 / 255)
             },
             Toast.LENGTH_SHORT
         ).show()
@@ -1088,7 +1103,7 @@ class HomeActivity : Activity() {
         try {
             val adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
             if (adapter == null) {
-                Toast.makeText(this, "Pas de Bluetooth sur cet appareil", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, L.s(R.string.s_pas_de_bluetooth_sur_cet_appareil), Toast.LENGTH_SHORT).show()
                 return
             }
             @Suppress("DEPRECATION", "MissingPermission")
@@ -1149,7 +1164,7 @@ class HomeActivity : Activity() {
         )
         for (className in knownClasses) {
             explicitIntent("com.android.settings", className)?.let {
-                addCandidate("composant $className", it)
+                addCandidate(L.s(R.string.s_composant, className), it)
             }
         }
 
@@ -1177,14 +1192,14 @@ class HomeActivity : Activity() {
                 .sortedBy { score(it.name) }
                 .forEach { info ->
                     addCandidate(
-                        "découverte ${info.name}",
+                        L.s(R.string.s_decouverte, info.name),
                         Intent(Intent.ACTION_MAIN).setComponent(
                             android.content.ComponentName(info.packageName, info.name)
                         )
                     )
                 }
         } catch (e: Exception) {
-            rejected.add("découverte Réglages: ${e.javaClass.simpleName}")
+            rejected.add(L.s(R.string.s_decouverte_reglages, e.javaClass.simpleName))
         }
 
         // 3. Actions connues, seulement si la résolution tombe sur un
@@ -1204,7 +1219,7 @@ class HomeActivity : Activity() {
                 null
             }
             if (resolved == null) {
-                rejected.add("$action: aucune résolution")
+                rejected.add(L.s(R.string.s_aucune_resolution, action))
                 continue
             }
             val name = resolved.name.lowercase(java.util.Locale.ROOT)
@@ -1218,7 +1233,7 @@ class HomeActivity : Activity() {
                     )
                 )
             } else {
-                rejected.add("$action → ${resolved.name} (général, rejeté)")
+                rejected.add(L.s(R.string.s_general_rejete, action, resolved.name))
             }
         }
 
@@ -1246,7 +1261,7 @@ class HomeActivity : Activity() {
                             Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                     )
                 )
-                prefs.hotspotRouteDiagnostic = "écran hotspot ouvert via $label"
+                prefs.hotspotRouteDiagnostic = L.s(R.string.s_ecran_hotspot_ouvert_via, label)
                 return
             } catch (e: Exception) {
                 rejected.add("$label: ${e.javaClass.simpleName}")
@@ -1257,10 +1272,10 @@ class HomeActivity : Activity() {
         // Le diagnostic dit pourquoi, pour trancher par une photo de
         // Réglages > À propos si un constructeur cache son écran.
         val detail = rejected.distinct().take(6).joinToString(" ; ")
-            .ifEmpty { "aucun composant hotspot exporté trouvé" }
+            .ifEmpty { L.s(R.string.s_aucun_composant_hotspot_exporte_trouve) }
         for ((label, action) in listOf(
-            "réglages réseau" to android.provider.Settings.ACTION_WIRELESS_SETTINGS,
-            "réglages généraux" to android.provider.Settings.ACTION_SETTINGS
+            L.s(R.string.s_reglages_reseau) to android.provider.Settings.ACTION_WIRELESS_SETTINGS,
+            L.s(R.string.s_reglages_generaux) to android.provider.Settings.ACTION_SETTINGS
         )) {
             try {
                 startActivity(
@@ -1270,11 +1285,11 @@ class HomeActivity : Activity() {
                     )
                 )
                 prefs.hotspotRouteDiagnostic =
-                    "repli $label, écran hotspot introuvable. $detail"
+                    L.s(R.string.s_repli_ecran_hotspot_introuvable, label, detail)
                 Toast.makeText(
                     this,
-                    "Écran Partage introuvable, repli $label. " +
-                        "Diagnostic dans Réglages S60 > À propos",
+                    L.s(R.string.s_ecran_partage_introuvable_repli, label) +
+                        L.s(R.string.s_diagnostic_dans_reglages_s60_a_propos),
                     Toast.LENGTH_LONG
                 ).show()
                 return
@@ -1283,9 +1298,9 @@ class HomeActivity : Activity() {
             }
         }
         prefs.hotspotRouteDiagnostic =
-            "aucun écran de réglages ouvert. " +
+            L.s(R.string.s_aucun_ecran_de_reglages_ouvert) +
                 rejected.distinct().take(6).joinToString(" ; ")
-        Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, L.s(R.string.s_reglages_introuvables), Toast.LENGTH_SHORT).show()
     }
 
     private fun openSettings(action: String, vararg fallbacks: String) {
@@ -1303,7 +1318,7 @@ class HomeActivity : Activity() {
                 // Écran suivant.
             }
         }
-        Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, L.s(R.string.s_reglages_introuvables), Toast.LENGTH_SHORT).show()
     }
 
     override fun onRequestPermissionsResult(
@@ -1340,17 +1355,17 @@ class HomeActivity : Activity() {
         val hasPlace = !prefs.weatherLatitude.isNaN() && !prefs.weatherLongitude.isNaN()
         if (!hasPlace) {
             weatherTempText.text = "--°"
-            weatherLabelText.text = "Météo : choisir une ville\ndans les réglages"
+            weatherLabelText.text = L.s(R.string.s_meteo_choisir_une_ville_ndans_les_reglag)
             return
         }
         if (prefs.weatherTemperature != Int.MIN_VALUE) {
             weatherTempText.text = "${prefs.weatherTemperature}°"
             weatherLabelText.text =
                 fr.brice.s60launcher.weather.Weather.label(prefs.weatherCode) +
-                    if (prefs.weatherCity.isNotEmpty()) "\n${prefs.weatherCity}" else ""
+                    if (prefs.weatherCity.isNotEmpty()) "\n${prefs.weatherCityDisplay()}" else ""
         } else {
             weatherTempText.text = "--°"
-            weatherLabelText.text = prefs.weatherCity
+            weatherLabelText.text = prefs.weatherCityDisplay()
         }
         val age = System.currentTimeMillis() - prefs.weatherUpdatedAt
         // age < 0 : horloge reculée, la valeur en cache ne doit pas
@@ -1395,8 +1410,8 @@ class HomeActivity : Activity() {
         val now = Date()
         val time = (if (prefs.clock24) clockFormat24 else clockFormat12).format(now)
         if (clockText.text != time) clockText.text = time
-        val date = dateFormat.format(now)
-            .replaceFirstChar { it.uppercase(Locale.FRENCH) }
+        val date = dateFormat().format(now)
+            .replaceFirstChar { it.uppercase(fr.brice.s60launcher.L.locale()) }
         if (dateText.text != date) dateText.text = date
     }
 
@@ -1492,8 +1507,8 @@ class HomeActivity : Activity() {
                 if (lastMusicKey != "no-access") {
                     lastMusicKey = "no-access"
                     musicArt.setImageDrawable(null)
-                    musicTitle.text = "Musique"
-                    musicArtist.text = "OK : autoriser l'accès aux notifications"
+                    musicTitle.text = L.s(R.string.s_musique)
+                    musicArtist.text = L.s(R.string.s_ok_autoriser_l_acces_aux_notifications)
                     musicProgress.visibility = View.GONE
                     musicTime.text = ""
                 }
@@ -1502,8 +1517,8 @@ class HomeActivity : Activity() {
                 if (lastMusicKey != "no-music") {
                     lastMusicKey = "no-music"
                     musicArt.setImageDrawable(null)
-                    musicTitle.text = "Aucune lecture en cours"
-                    musicArtist.text = "Lancez Spotify, YouTube Music, VLC…"
+                    musicTitle.text = L.s(R.string.s_aucune_lecture_en_cours)
+                    musicArtist.text = L.s(R.string.s_lancez_spotify_youtube_music_vlc)
                     musicProgress.visibility = View.GONE
                     musicTime.text = ""
                 }
@@ -1515,7 +1530,7 @@ class HomeActivity : Activity() {
                     if (info.art != null) musicArt.setImageBitmap(info.art)
                     else musicArt.setImageDrawable(null)
                     musicTitle.text =
-                        (if (info.playing) "Lecture : " else "Pause : ") + info.title
+                        (if (info.playing) L.s(R.string.s_lecture) else L.s(R.string.s_pause)) + info.title
                     musicArtist.text = listOf(info.artist, info.album)
                         .filter { it.isNotEmpty() }.joinToString(" — ")
                 }
@@ -1602,10 +1617,10 @@ class HomeActivity : Activity() {
             SymbianUi.applyPanel(notifButton, zone == Zone.NOTIFICATIONS)
         }
         val hint = when (zone) {
-            Zone.NOTIFICATIONS -> "OK : notifications"
-            Zone.FAVORITES -> "OK : ouvrir"
-            Zone.TOGGLES -> "OK : activer"
-            Zone.MUSIC -> "< OK : lecture/pause >"
+            Zone.NOTIFICATIONS -> L.s(R.string.s_ok_notifications)
+            Zone.FAVORITES -> L.s(R.string.s_ok_ouvrir)
+            Zone.TOGGLES -> L.s(R.string.s_ok_activer)
+            Zone.MUSIC -> L.s(R.string.s_ok_lecture_pause)
         }
         if (centerHintText.text != hint) centerHintText.text = hint
     }
@@ -1628,7 +1643,60 @@ class HomeActivity : Activity() {
         }
     }
 
+    /**
+     * Pointeur émulé (Kyocera « pointeur十字キー », Touch Cruiser
+     * Sharp) : le D-pad déplace un curseur au lieu d'envoyer des
+     * touches. La sélection suit alors le curseur, et OK clique la
+     * vue sous le pointeur (favoris et interrupteurs sont cliquables).
+     */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        Keys.recordMotion(event)
+        if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE ||
+            event.actionMasked == MotionEvent.ACTION_HOVER_ENTER
+        ) {
+            pointerSelect(event.rawX, event.rawY)
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun pointerSelect(rawX: Float, rawY: Float) {
+        fun hit(view: View): Boolean {
+            if (view.visibility != View.VISIBLE || view.width == 0) return false
+            val loc = IntArray(2)
+            view.getLocationOnScreen(loc)
+            return rawX >= loc[0] && rawX < loc[0] + view.width &&
+                rawY >= loc[1] && rawY < loc[1] + view.height
+        }
+        for (i in 0 until favoritesRow.childCount) {
+            if (hit(favoritesRow.getChildAt(i))) {
+                if (zone != Zone.FAVORITES || favIndex != i) {
+                    zone = Zone.FAVORITES; favIndex = i; updateFocusUi()
+                }
+                return
+            }
+        }
+        toggleViews.forEachIndexed { i, view ->
+            if (hit(view)) {
+                if (zone != Zone.TOGGLES || toggleIndex != i) {
+                    zone = Zone.TOGGLES; toggleIndex = i; updateFocusUi()
+                }
+                return
+            }
+        }
+        if (::musicPanel.isInitialized && hit(musicPanel)) {
+            if (zone != Zone.MUSIC) { zone = Zone.MUSIC; updateFocusUi() }
+            return
+        }
+        if (::notifButton.isInitialized && hit(notifButton)) {
+            if (zone != Zone.NOTIFICATIONS) {
+                zone = Zone.NOTIFICATIONS; updateFocusUi()
+            }
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Keys.record(event)
+        Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
         if (::catMascot.isInitialized && prefs.showMascot) catMascot.onNavigate()
         // Touche maintenue : ne pas relancer l'action en rafale
@@ -1718,6 +1786,10 @@ class HomeActivity : Activity() {
             }
             event.keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                 music.previous(); handler.postDelayed({ refreshMusic() }, 350L); return true
+            }
+            event.keyCode == KeyEvent.KEYCODE_0 -> {
+                // Diagnostic touches, accessible même D-pad inopérant.
+                Keys.showDiagnostic(this); return true
             }
             event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9 -> {
                 if (prefs.numericShortcuts) {

@@ -114,6 +114,7 @@
     </queries>
 
     <application
+        android:name=".S60App"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:requestLegacyExternalStorage="true"

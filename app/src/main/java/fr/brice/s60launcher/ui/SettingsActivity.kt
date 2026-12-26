@@ -16,6 +16,8 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
 import fr.brice.s60launcher.apps.ActionExecutor
 import fr.brice.s60launcher.apps.AppRepository
 import fr.brice.s60launcher.apps.IconPackManager
@@ -60,6 +62,7 @@ class SettingsActivity : Activity() {
             return
         }
         rebuildItems()
+        if (::list.isInitialized) list.post { list.requestFocus() }
     }
 
     // Touche Home ou écran système : fermer les réglages pour ne laisser
@@ -90,7 +93,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleBar.addView(SymbianUi.text(this, "Réglages S60", 16f, bold = true))
+        titleBar.addView(SymbianUi.text(this, L.s(R.string.s_reglages_s60), 16f, bold = true))
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
@@ -123,9 +126,9 @@ class SettingsActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val select = SymbianUi.text(this, "Choisir", 14f, bold = true)
+        val select = SymbianUi.text(this, L.s(R.string.s_choisir), 14f, bold = true)
         val hint = SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
+        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
         select.setOnClickListener { items.getOrNull(selectedPos)?.action?.invoke() }
         back.setOnClickListener { finish() }
         softBar.addView(select, LinearLayout.LayoutParams(0, -2, 1f))
@@ -152,107 +155,111 @@ class SettingsActivity : Activity() {
         }
         val musicAccess = MusicController(this).hasNotificationAccess()
         items = listOf(
-            Item("Thème", themeLabel()) { chooseTheme() },
-            Item("Fond d'écran", wallpaperModeLabel()) { chooseWallpaper() },
-            Item("Fond depuis la galerie", "Choisir une image…") { pickWallpaperImage() },
-            Item("Cadrage du fond", wallpaperFitLabel()) { chooseWallpaperFit() },
-            Item("Pack d'icônes", iconPackLabel()) { chooseIconPack() },
-            Item("Touche programmable gauche", ActionExecutor.label(this, prefs.leftAction)) {
+            Item(L.s(R.string.language_title), languageLabel()) { chooseLanguage() },
+            Item(L.s(R.string.s_theme), themeLabel()) { chooseTheme() },
+            Item(L.s(R.string.s_fond_d_ecran), wallpaperModeLabel()) { chooseWallpaper() },
+            Item(L.s(R.string.s_fond_depuis_la_galerie), L.s(R.string.s_choisir_une_image)) { pickWallpaperImage() },
+            Item(L.s(R.string.s_cadrage_du_fond), wallpaperFitLabel()) { chooseWallpaperFit() },
+            Item(L.s(R.string.s_pack_d_icones), iconPackLabel()) { chooseIconPack() },
+            Item(L.s(R.string.s_touche_programmable_gauche), ActionExecutor.label(this, prefs.leftAction)) {
                 chooseSoftkeyAction(left = true)
             },
-            Item("Touche programmable droite", ActionExecutor.label(this, prefs.rightAction)) {
+            Item(L.s(R.string.s_touche_programmable_droite), ActionExecutor.label(this, prefs.rightAction)) {
                 chooseSoftkeyAction(left = false)
             },
-            Item("Codes des touches programmables", softKeyCodesLabel()) {
+            Item(L.s(R.string.s_codes_des_touches_programmables), softKeyCodesLabel()) {
                 chooseSoftKeyCodes()
             },
-            Item("Applications favorites", "${prefs.favorites().size} / 5") {
+            Item(L.s(R.string.s_applications_favorites), "${prefs.favorites().size} / 5") {
                 leavingForInternalScreen = true
                 startActivity(
                     Intent(this, AppPickerActivity::class.java)
                         .putExtra(AppPickerActivity.EXTRA_MODE, AppPickerActivity.MODE_FAVORITES)
                 )
             },
-            Item("Colonnes du menu", prefs.columns.toString()) {
-                chooseFrom("Colonnes du menu", listOf("3", "4", "5")) {
+            Item(L.s(R.string.s_colonnes_du_menu), prefs.columns.toString()) {
+                chooseFrom(L.s(R.string.s_colonnes_du_menu), listOf("3", "4", "5")) {
                     prefs.columns = it.toInt(); rebuildItems()
                 }
             },
-            Item("Taille des icônes", sizeLabel(prefs.iconSize)) {
-                chooseFrom("Taille des icônes", listOf("Petite", "Normale", "Grande")) {
-                    prefs.iconSize = listOf("Petite", "Normale", "Grande").indexOf(it); rebuildItems()
+            Item(L.s(R.string.s_taille_des_icones), sizeLabel(prefs.iconSize)) {
+                chooseFrom(L.s(R.string.s_taille_des_icones), listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande))) {
+                    prefs.iconSize = listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande)).indexOf(it); rebuildItems()
                 }
             },
-            Item("Taille des textes", sizeLabel(prefs.textSize)) {
-                chooseFrom("Taille des textes", listOf("Petite", "Normale", "Grande")) {
-                    prefs.textSize = listOf("Petite", "Normale", "Grande").indexOf(it); rebuildItems()
+            Item(L.s(R.string.s_taille_des_textes), sizeLabel(prefs.textSize)) {
+                chooseFrom(L.s(R.string.s_taille_des_textes), listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande))) {
+                    prefs.textSize = listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande)).indexOf(it); rebuildItems()
                 }
             },
-            Item("Format de l'heure", if (prefs.clock24) "24 h" else "12 h") {
-                chooseFrom("Format de l'heure", listOf("24 h", "12 h")) {
-                    prefs.clock24 = it == "24 h"; rebuildItems()
+            Item(L.s(R.string.s_format_de_l_heure), if (prefs.clock24) L.s(R.string.s_24_h) else "12 h") {
+                chooseFrom(L.s(R.string.s_format_de_l_heure), listOf(L.s(R.string.s_24_h), "12 h")) {
+                    prefs.clock24 = it == L.s(R.string.s_24_h); rebuildItems()
                 }
             },
-            Item("Boutons de raccourcis", toggleShortcutsLabel()) {
+            Item(L.s(R.string.s_boutons_de_raccourcis), toggleShortcutsLabel()) {
                 chooseToggleShortcuts()
             },
             Item(
-                "Position jauges et raccourcis",
-                if (prefs.togglesAboveMusic) "Au-dessus de la musique"
-                else "Sous les favoris"
+                L.s(R.string.s_position_jauges_et_raccourcis),
+                if (prefs.togglesAboveMusic) L.s(R.string.s_au_dessus_de_la_musique)
+                else L.s(R.string.s_sous_les_favoris)
             ) {
                 chooseFrom(
-                    "Position jauges et raccourcis",
-                    listOf("Sous les favoris", "Au-dessus de la musique")
+                    L.s(R.string.s_position_jauges_et_raccourcis),
+                    listOf(L.s(R.string.s_sous_les_favoris), L.s(R.string.s_au_dessus_de_la_musique))
                 ) {
-                    prefs.togglesAboveMusic = it == "Au-dessus de la musique"
+                    prefs.togglesAboveMusic = it == L.s(R.string.s_au_dessus_de_la_musique)
                     rebuildItems()
                 }
             },
-            Item("Afficher la météo", yesNo(prefs.showWeather)) {
+            Item(L.s(R.string.s_afficher_la_meteo), yesNo(prefs.showWeather)) {
                 prefs.showWeather = !prefs.showWeather; rebuildItems()
             },
             Item(
-                "Ville météo (Open-Meteo)",
-                prefs.weatherCity.ifEmpty { "Choisir…" }
+                L.s(R.string.s_ville_meteo_open_meteo),
+                prefs.weatherCityDisplay().ifEmpty { L.s(R.string.s_choisir_2) }
             ) { chooseWeatherCity() },
-            Item("Afficher la date", yesNo(prefs.showDate)) {
+            Item(L.s(R.string.s_afficher_la_date), yesNo(prefs.showDate)) {
                 prefs.showDate = !prefs.showDate; rebuildItems()
             },
-            Item("Mascotte chat", yesNo(prefs.showMascot)) {
+            Item(L.s(R.string.s_mascotte_chat), yesNo(prefs.showMascot)) {
                 prefs.showMascot = !prefs.showMascot; rebuildItems()
             },
-            Item("Afficher la musique", yesNo(prefs.showMusic)) {
+            Item(L.s(R.string.s_afficher_la_musique), yesNo(prefs.showMusic)) {
                 prefs.showMusic = !prefs.showMusic; rebuildItems()
             },
-            Item("Indicateurs RAM / CPU / stockage", yesNo(prefs.showGauges)) {
+            Item(L.s(R.string.s_indicateurs_ram_cpu_stockage), yesNo(prefs.showGauges)) {
                 prefs.showGauges = !prefs.showGauges; rebuildItems()
             },
-            Item("Raccourcis numériques 1-9", yesNo(prefs.numericShortcuts)) {
+            Item(L.s(R.string.s_raccourcis_numeriques_1_9), yesNo(prefs.numericShortcuts)) {
                 prefs.numericShortcuts = !prefs.numericShortcuts; rebuildItems()
             },
             Item(
-                "Accès musique et notifications",
-                if (musicAccess) "Autorisé" else "À autoriser"
+                L.s(R.string.s_acces_musique_et_notifications),
+                if (musicAccess) L.s(R.string.s_autorise) else L.s(R.string.s_a_autoriser)
             ) {
                 try {
                     startActivity(Compat.notificationListenerSettingsIntent())
                 } catch (_: Exception) {
-                    Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, L.s(R.string.s_reglages_introuvables), Toast.LENGTH_SHORT).show()
                 }
             },
             Item(
-                "Type de réseau (4G/3G)",
+                L.s(R.string.s_type_de_reseau_4g_3g),
                 if (NetworkStatus.hasPhonePermission(this)) {
-                    "Autorisé"
+                    L.s(R.string.s_autorise)
                 } else {
-                    "À autoriser"
+                    L.s(R.string.s_a_autoriser)
                 }
             ) { requestPhonePermission() },
-            Item("Launcher par défaut", "Définir…") { requestHomeRole() },
-            Item("Aide : touches physiques", "") { showHelp() },
-            Item("À propos", "S60 Launcher " + appVersion()) { showAbout() },
-            Item("Licences open source", "Technologies et attributions") { showLicenses() }
+            Item(L.s(R.string.s_launcher_par_defaut), L.s(R.string.s_definir)) { requestHomeRole() },
+            Item(L.s(R.string.s_aide_touches_physiques), "") { showHelp() },
+            Item(L.s(R.string.s_diag_touches_titre), L.s(R.string.s_diag_touches_valeur)) {
+                Keys.showDiagnostic(this)
+            },
+            Item(L.s(R.string.s_a_propos), "S60 Launcher " + appVersion()) { showAbout() },
+            Item(L.s(R.string.s_licences_open_source), L.s(R.string.s_technologies_et_attributions)) { showLicenses() }
         )
         adapter.notifyDataSetChanged()
         list.post {
@@ -264,7 +271,7 @@ class SettingsActivity : Activity() {
 
     private fun toggleShortcutsLabel(): String {
         val chosen = prefs.toggleShortcuts()
-        return if (!prefs.showToggles || chosen.isEmpty()) "Masqués"
+        return if (!prefs.showToggles || chosen.isEmpty()) L.s(R.string.s_masques)
         else chosen.joinToString(", ") { Prefs.toggleLabel(it) }
     }
 
@@ -275,12 +282,12 @@ class SettingsActivity : Activity() {
      */
     private fun chooseToggleShortcuts() {
         val catalog = Prefs.TOGGLE_CATALOG
-        val labels = catalog.map { it.second }.toTypedArray()
+        val labels = catalog.map { L.s(it.second) }.toTypedArray()
         val checked = catalog.map { it.first in prefs.toggleShortcuts() }
             .toBooleanArray()
         var dialog: AlertDialog? = null
         dialog = SymbianUi.alert(this)
-            .setTitle("Boutons de raccourcis (${Prefs.MAX_TOGGLES} max)")
+            .setTitle(L.s(R.string.s_boutons_de_raccourcis_max, Prefs.MAX_TOGGLES))
             .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
                 checked[which] = isChecked
                 if (isChecked && checked.count { it } > Prefs.MAX_TOGGLES) {
@@ -288,7 +295,7 @@ class SettingsActivity : Activity() {
                     dialog?.listView?.setItemChecked(which, false)
                     Toast.makeText(
                         this,
-                        "${Prefs.MAX_TOGGLES} boutons maximum, décochez-en un d'abord",
+                        L.s(R.string.s_boutons_maximum_decochez_en_un_d_abord, Prefs.MAX_TOGGLES),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -299,40 +306,40 @@ class SettingsActivity : Activity() {
                 )
                 rebuildItems()
             }
-            .setNegativeButton("Annuler", null)
+            .setNegativeButton(L.s(R.string.s_annuler), null)
             .show()
     }
 
     private fun chooseWeatherCity() {
         val input = android.widget.EditText(this).apply {
-            hint = "Nom de la ville"
+            hint = L.s(R.string.s_nom_de_la_ville)
             setSingleLine(true)
             setText(prefs.weatherCity)
             setSelection(text.length)
         }
         SymbianUi.alert(this)
-            .setTitle("Ville météo")
-            .setMessage("Météo fournie par Open-Meteo, source libre sans compte.")
+            .setTitle(L.s(R.string.s_ville_meteo))
+            .setMessage(L.s(R.string.s_meteo_fournie_par_open_meteo_source_libr))
             .setView(input)
-            .setPositiveButton("Rechercher") { _, _ ->
+            .setPositiveButton(L.s(R.string.s_rechercher)) { _, _ ->
                 val query = input.text.toString().trim().take(80)
                 if (query.isNotEmpty()) searchWeatherCity(query)
             }
-            .setNeutralButton("Ma position") { _, _ -> useCurrentPosition() }
-            .setNegativeButton("Annuler", null)
+            .setNeutralButton(L.s(R.string.s_ma_position)) { _, _ -> useCurrentPosition() }
+            .setNegativeButton(L.s(R.string.s_annuler), null)
             .show()
         input.requestFocus()
     }
 
     private fun searchWeatherCity(query: String) {
-        Toast.makeText(this, "Recherche de $query…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, L.s(R.string.s_recherche_de, query), Toast.LENGTH_SHORT).show()
         Thread {
             val results = fr.brice.s60launcher.weather.Weather.searchCity(this@SettingsActivity, query)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (results.isEmpty()) {
                     Toast.makeText(
-                        this, "Ville introuvable ou pas de connexion",
+                        this, L.s(R.string.s_ville_introuvable_ou_pas_de_connexion),
                         Toast.LENGTH_LONG
                     ).show()
                     return@runOnUiThread
@@ -341,7 +348,7 @@ class SettingsActivity : Activity() {
                     if (it.detail.isEmpty()) it.name else "${it.name} (${it.detail})"
                 }
                 SymbianUi.alert(this)
-                    .setTitle("Choisir la ville")
+                    .setTitle(L.s(R.string.s_choisir_la_ville))
                     .setItems(labels.toTypedArray()) { _, which ->
                         val city = results[which]
                         prefs.weatherCity = city.name
@@ -351,7 +358,7 @@ class SettingsActivity : Activity() {
                         prefs.showWeather = true
                         rebuildItems()
                         Toast.makeText(
-                            this, "Météo : ${city.name}", Toast.LENGTH_SHORT
+                            this, L.s(R.string.s_meteo_2, city.name), Toast.LENGTH_SHORT
                         ).show()
                     }
                     .show()
@@ -386,12 +393,12 @@ class SettingsActivity : Activity() {
             if (location == null) {
                 Toast.makeText(
                     this,
-                    "Position introuvable, choisissez une ville",
+                    L.s(R.string.s_position_introuvable_choisissez_une_vill),
                     Toast.LENGTH_LONG
                 ).show()
                 return
             }
-            prefs.weatherCity = "Ma position"
+            prefs.weatherCity = L.s(R.string.s_ma_position)
             // Arrondi à ~1 km dès le stockage : la météo n'a pas
             // besoin de la position exacte.
             prefs.weatherLatitude =
@@ -402,22 +409,43 @@ class SettingsActivity : Activity() {
             prefs.showWeather = true
             rebuildItems()
         } catch (_: Exception) {
-            Toast.makeText(this, "Position introuvable", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, L.s(R.string.s_position_introuvable), Toast.LENGTH_LONG).show()
         }
     }
 
+    private fun languageLabel(): String = when (prefs.language) {
+        "fr" -> "Français"
+        "en" -> "English"
+        else -> L.s(R.string.language_system)
+    }
+
+    private fun chooseLanguage() {
+        val labels = arrayOf(L.s(R.string.language_system), "Français", "English")
+        val values = arrayOf("system", "fr", "en")
+        SymbianUi.alert(this)
+            .setTitle(L.s(R.string.language_title))
+            .setSingleChoiceItems(labels, values.indexOf(prefs.language).coerceAtLeast(0)) { dialog, which ->
+                prefs.language = values[which]
+                dialog.dismiss()
+                // Effet immédiat : tout l'écran des réglages est
+                // reconstruit dans la nouvelle langue, sélection gardée.
+                recreate()
+            }
+            .show()
+    }
+
     private fun themeLabel(): String = when (prefs.themeStyle) {
-        1 -> "Rétro Bureau"
+        1 -> L.s(R.string.s_retro_bureau)
         2 -> "Flat Design"
         3 -> "Aqua"
-        4 -> "Android natif"
+        4 -> L.s(R.string.s_android_natif)
         else -> "Frutiger Aero"
     }
 
     private fun chooseTheme() {
-        val labels = arrayOf("Frutiger Aero", "Rétro Bureau", "Flat Design", "Aqua", "Android natif")
+        val labels = arrayOf("Frutiger Aero", L.s(R.string.s_retro_bureau), "Flat Design", "Aqua", L.s(R.string.s_android_natif))
         SymbianUi.alert(this)
-            .setTitle("Thème")
+            .setTitle(L.s(R.string.s_theme))
             .setSingleChoiceItems(labels, prefs.themeStyle) { dialog, which ->
                 prefs.themeStyle = which
                 // Un thème ne remplace jamais le fond choisi par
@@ -432,20 +460,20 @@ class SettingsActivity : Activity() {
     }
 
     private fun wallpaperModeLabel(): String = when (prefs.wallpaperMode) {
-        "solid" -> "Couleur unie"
-        "image" -> "Image de la galerie"
-        "system" -> "Fond du système"
-        else -> "Rétro du thème"
+        "solid" -> L.s(R.string.s_couleur_unie)
+        "image" -> L.s(R.string.s_image_de_la_galerie)
+        "system" -> L.s(R.string.s_fond_du_systeme)
+        else -> L.s(R.string.s_retro_du_theme)
     }
 
     private fun wallpaperFitLabel(): String = when (prefs.wallpaperFit) {
-        "fit" -> "Ajuster"
-        "center" -> "Centrer"
-        else -> "Remplir"
+        "fit" -> L.s(R.string.s_ajuster)
+        "center" -> L.s(R.string.s_centrer)
+        else -> L.s(R.string.s_remplir)
     }
 
     private fun iconPackLabel(): String {
-        if (prefs.iconPack.isEmpty()) return "Icônes originales"
+        if (prefs.iconPack.isEmpty()) return L.s(R.string.s_icones_originales)
         return try {
             packageManager.getApplicationLabel(
                 packageManager.getApplicationInfo(prefs.iconPack, 0)
@@ -456,10 +484,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun sizeLabel(size: Int): String = when (size) {
-        0 -> "Petite"; 2 -> "Grande"; else -> "Normale"
+        0 -> L.s(R.string.s_petite); 2 -> L.s(R.string.s_grande); else -> L.s(R.string.s_normale)
     }
 
-    private fun yesNo(value: Boolean): String = if (value) "Oui" else "Non"
+    private fun yesNo(value: Boolean): String = if (value) L.s(R.string.s_oui) else L.s(R.string.s_non)
 
     private fun chooseFrom(title: String, options: List<String>, onChoose: (String) -> Unit) {
         SymbianUi.alert(this)
@@ -470,18 +498,18 @@ class SettingsActivity : Activity() {
 
     private fun chooseWallpaper() {
         chooseFrom(
-            "Fond d'écran",
+            L.s(R.string.s_fond_d_ecran),
             listOf(
-                "Rétro du thème", "Couleur unie…",
-                "Image de la galerie…", "Fond du système"
+                L.s(R.string.s_retro_du_theme), L.s(R.string.s_couleur_unie_2),
+                L.s(R.string.s_image_de_la_galerie_2), L.s(R.string.s_fond_du_systeme)
             )
         ) { choice ->
             when (choice) {
-                "Rétro du thème" -> {
+                L.s(R.string.s_retro_du_theme) -> {
                     prefs.wallpaperMode = "retro"; rebuildItems()
                 }
-                "Couleur unie…" -> chooseWallpaperColor()
-                "Fond du système" -> chooseSystemWallpaper()
+                L.s(R.string.s_couleur_unie_2) -> chooseWallpaperColor()
+                L.s(R.string.s_fond_du_systeme) -> chooseSystemWallpaper()
                 else -> pickWallpaperImage()
             }
         }
@@ -489,14 +517,14 @@ class SettingsActivity : Activity() {
 
     private fun chooseWallpaperColor() {
         val colors = listOf(
-            "Bleu Nokia" to 0xFF0B2A4A.toInt(),
-            "Noir" to 0xFF000000.toInt(),
-            "Gris foncé" to 0xFF222222.toInt(),
-            "Vert Symbian" to 0xFF14401F.toInt(),
+            L.s(R.string.s_bleu_nokia) to 0xFF0B2A4A.toInt(),
+            L.s(R.string.s_noir) to 0xFF000000.toInt(),
+            L.s(R.string.s_gris_fonce) to 0xFF222222.toInt(),
+            L.s(R.string.s_vert_symbian) to 0xFF14401F.toInt(),
             "Bordeaux" to 0xFF40101E.toInt(),
             "Violet" to 0xFF2A1440.toInt()
         )
-        chooseFrom("Couleur du fond", colors.map { it.first }) { name ->
+        chooseFrom(L.s(R.string.s_couleur_du_fond), colors.map { it.first }) { name ->
             prefs.wallpaperColor = colors.first { it.first == name }.second
             prefs.wallpaperMode = "solid"
             rebuildItems()
@@ -504,10 +532,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun chooseWallpaperFit() {
-        chooseFrom("Cadrage du fond", listOf("Remplir", "Ajuster", "Centrer")) { choice ->
+        chooseFrom(L.s(R.string.s_cadrage_du_fond), listOf(L.s(R.string.s_remplir), L.s(R.string.s_ajuster), L.s(R.string.s_centrer))) { choice ->
             prefs.wallpaperFit = when (choice) {
-                "Ajuster" -> "fit"
-                "Centrer" -> "center"
+                L.s(R.string.s_ajuster) -> "fit"
+                L.s(R.string.s_centrer) -> "center"
                 else -> "fill"
             }
             rebuildItems()
@@ -526,7 +554,7 @@ class SettingsActivity : Activity() {
         }
         if (!ImagePicker.launch(this, REQUEST_WALLPAPER)) {
             leavingForInternalScreen = false
-            Toast.makeText(this, "Aucune galerie disponible", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_aucune_galerie_disponible), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -545,7 +573,7 @@ class SettingsActivity : Activity() {
     private fun applySystemWallpaperMode() {
         if (SymbianUi.systemWallpaperDrawable(this) == null) {
             Toast.makeText(
-                this, "Fond système illisible, fond précédent conservé",
+                this, L.s(R.string.s_fond_systeme_illisible_fond_precedent_co),
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -553,15 +581,15 @@ class SettingsActivity : Activity() {
         prefs.wallpaperMode = "system"
         SymbianUi.invalidateWallpaperCache()
         rebuildItems()
-        Toast.makeText(this, "Fond du système appliqué", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, L.s(R.string.s_fond_du_systeme_applique), Toast.LENGTH_SHORT).show()
     }
 
     private fun chooseIconPack() {
         val packs = IconPackManager.discover(this)
-        val labels = listOf("Icônes originales") + packs.map { it.label }
+        val labels = listOf(L.s(R.string.s_icones_originales)) + packs.map { it.label }
         // Choix par index : deux packs peuvent porter le même nom.
         SymbianUi.alert(this)
-            .setTitle("Pack d'icônes")
+            .setTitle(L.s(R.string.s_pack_d_icones))
             .setItems(labels.toTypedArray()) { _, which ->
                 prefs.iconPack = if (which == 0) "" else packs[which - 1].packageName
                 AppRepository(this).clearIconCache()
@@ -570,7 +598,7 @@ class SettingsActivity : Activity() {
                 // ne couvrant aucune application installée ne doit pas
                 // échouer en silence.
                 val message = if (which == 0) {
-                    "Icônes originales"
+                    L.s(R.string.s_icones_originales)
                 } else {
                     val installed = AppRepository(this).loadApps().map { it.component }
                     val d = IconPackManager.diagnose(
@@ -578,16 +606,16 @@ class SettingsActivity : Activity() {
                     )
                     when {
                         d.entries == 0 && !d.hasMasking ->
-                            "${labels[which]} : aucun appfilter lisible, format non supporté"
+                            L.s(R.string.s_aucun_appfilter_lisible_format_non_suppo, labels[which])
                         d.coveredApps == 0 && !d.hasMasking ->
-                            "${labels[which]} : ${d.entries} icônes, aucune de vos " +
-                                "${d.totalApps} applications couverte"
+                            L.s(R.string.s_icones_aucune_de_vos, labels[which], d.entries) +
+                                L.s(R.string.s_applications_couverte, d.totalApps)
                         d.hasMasking ->
-                            "${labels[which]} : ${d.coveredApps}/${d.totalApps} " +
-                                "applications couvertes, masque appliqué aux autres"
+                            L.s(R.string.s_str, labels[which], d.coveredApps, d.totalApps) +
+                                L.s(R.string.s_applications_couvertes_masque_applique_a)
                         else ->
-                            "${labels[which]} : ${d.coveredApps}/${d.totalApps} " +
-                                "applications couvertes"
+                            L.s(R.string.s_str, labels[which], d.coveredApps, d.totalApps) +
+                                L.s(R.string.s_applications_couvertes)
                     }
                 }
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
@@ -595,25 +623,25 @@ class SettingsActivity : Activity() {
             .show()
         if (packs.isEmpty()) {
             Toast.makeText(
-                this, "Aucun pack d'icônes détecté sur l'appareil", Toast.LENGTH_LONG
+                this, L.s(R.string.s_aucun_pack_d_icones_detecte_sur_l_appare), Toast.LENGTH_LONG
             ).show()
         }
     }
 
     private fun chooseSoftkeyAction(left: Boolean) {
         val actions = listOf(
-            "App" to Prefs.ACTION_MENU,
+            L.s(R.string.app_label) to Prefs.ACTION_MENU,
             "Contacts" to Prefs.ACTION_CONTACTS,
-            "Réglages" to Prefs.ACTION_SETTINGS,
-            "Téléphone" to Prefs.ACTION_PHONE,
+            L.s(R.string.s_reglages) to Prefs.ACTION_SETTINGS,
+            L.s(R.string.s_telephone) to Prefs.ACTION_PHONE,
             "Messages" to Prefs.ACTION_MESSAGES,
-            "Photo" to Prefs.ACTION_CAMERA,
-            "Musique" to Prefs.ACTION_MUSIC,
+            L.s(R.string.photo_label) to Prefs.ACTION_CAMERA,
+            L.s(R.string.s_musique) to Prefs.ACTION_MUSIC,
             "Notifications" to Prefs.ACTION_NOTIFICATIONS,
-            "Application…" to "choose_app"
+            L.s(R.string.s_application) to "choose_app"
         )
         chooseFrom(
-            if (left) "Touche gauche" else "Touche droite",
+            if (left) L.s(R.string.s_touche_gauche) else L.s(R.string.s_touche_droite),
             actions.map { it.first }
         ) { name ->
             val action = actions.first { it.first == name }.second
@@ -647,16 +675,16 @@ class SettingsActivity : Activity() {
 
     private fun chooseSoftKeyCodes() {
         chooseFrom(
-            "Codes des touches programmables",
-            listOf("Apprendre les touches…", "Réinitialiser (auto)")
+            L.s(R.string.s_codes_des_touches_programmables),
+            listOf(L.s(R.string.s_apprendre_les_touches_2), L.s(R.string.s_reinitialiser_auto))
         ) { choice ->
-            if (choice.startsWith("Apprendre")) {
+            if (choice.startsWith(L.s(R.string.s_apprendre))) {
                 learnSoftKeys()
             } else {
                 prefs.clearLearnedSoftKeys()
                 rebuildItems()
                 Toast.makeText(
-                    this, "Codes réinitialisés : SOFT_LEFT/RIGHT et F1/F2",
+                    this, L.s(R.string.s_codes_reinitialises_soft_left_right_et_f),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -673,10 +701,10 @@ class SettingsActivity : Activity() {
         var leftKeyCode = 0
         var leftScanCode = 0
         val dialog = SymbianUi.alert(this)
-            .setTitle("Apprendre les touches")
+            .setTitle(L.s(R.string.s_apprendre_les_touches))
             .setMessage(
-                "Appuyez sur la touche programmable GAUCHE.\n\n" +
-                    "OK central pour annuler."
+                L.s(R.string.s_appuyez_sur_la_touche_programmable_gauch) +
+                    L.s(R.string.s_ok_central_pour_annuler)
             )
             .setCancelable(false)
             .create()
@@ -688,7 +716,7 @@ class SettingsActivity : Activity() {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
                 KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     dialog.dismiss()
-                    Toast.makeText(this, "Apprentissage annulé", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, L.s(R.string.s_apprentissage_annule), Toast.LENGTH_SHORT).show()
                 }
                 in Prefs.DANGEROUS_KEYS,
                 in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
@@ -701,16 +729,16 @@ class SettingsActivity : Activity() {
                         leftScanCode = event.scanCode
                         step = 1
                         dialog.setMessage(
-                            "Touche gauche : ${keyLabel(keyCode, event.scanCode)}\n\n" +
-                                "Appuyez maintenant sur la touche programmable DROITE.\n\n" +
-                                "OK central pour annuler."
+                            L.s(R.string.s_touche_gauche_n_n, keyLabel(keyCode, event.scanCode)) +
+                                L.s(R.string.s_appuyez_maintenant_sur_la_touche_program) +
+                                L.s(R.string.s_ok_central_pour_annuler)
                         )
                     } else if (keyCode == leftKeyCode && event.scanCode == leftScanCode) {
                         dialog.setMessage(
-                            "C'est le même code que la touche gauche " +
+                            L.s(R.string.s_c_est_le_meme_code_que_la_touche_gauche) +
                                 "(${keyLabel(keyCode, event.scanCode)}).\n\n" +
-                                "Appuyez sur la touche programmable DROITE, " +
-                                "ou OK central pour annuler."
+                                L.s(R.string.s_appuyez_sur_la_touche_programmable_droit) +
+                                L.s(R.string.s_ou_ok_central_pour_annuler)
                         )
                     } else {
                         prefs.leftKeyCode = leftKeyCode
@@ -721,8 +749,8 @@ class SettingsActivity : Activity() {
                         rebuildItems()
                         Toast.makeText(
                             this,
-                            "Touches apprises : gauche " +
-                                "${keyLabel(leftKeyCode, leftScanCode)}, droite " +
+                            L.s(R.string.s_touches_apprises_gauche) +
+                                L.s(R.string.s_droite, keyLabel(leftKeyCode, leftScanCode)) +
                                 keyLabel(keyCode, event.scanCode),
                             Toast.LENGTH_LONG
                         ).show()
@@ -742,7 +770,7 @@ class SettingsActivity : Activity() {
                 "${KeyEvent.keyCodeToString(keyCode)} ($keyCode)"
             }
         } else {
-            "code inconnu, scan $scanCode"
+            L.s(R.string.s_code_inconnu_scan, scanCode)
         }
 
     private fun requestHomeRole() {
@@ -754,23 +782,8 @@ class SettingsActivity : Activity() {
 
     private fun showHelp() {
         SymbianUi.alert(this)
-            .setTitle("Touches physiques")
-            .setMessage(
-                """
-                Accueil
-                • Flèches gauche/droite : favoris
-                • Flèche bas : panneau musical, puis gauche/droite = piste précédente/suivante, OK = lecture/pause
-                • Touches programmables (ou F1/F2) : actions configurées
-                • Touche Menu : App
-                • 1 à 5 : lancer un favori
-
-                App
-                • Flèches : naviguer, OK : ouvrir
-                • OK maintenu ou touche Menu : options (favoris, dossiers, ordre, icône)
-                • 1 à 9 : lancer directement
-                • Retour : écran précédent
-                """.trimIndent()
-            )
+            .setTitle(L.s(R.string.s_touches_physiques))
+            .setMessage(L.s(R.string.help_text))
             .setPositiveButton("OK", null)
             .show()
     }
@@ -803,20 +816,20 @@ class SettingsActivity : Activity() {
         SymbianUi.alert(this)
             .setTitle("S60 Launcher " + appVersion())
             .setMessage(
-                "Launcher Android natif inspiré des Nokia N95/N70 sous Symbian S60, " +
-                    "pensé pour les Keitai à clavier physique, Android 5.0 et plus, sans écran tactile.\n\n" +
+                L.s(R.string.s_launcher_android_natif_inspire_des_nokia) +
+                    L.s(R.string.s_pense_pour_les_keitai_a_clavier_physique) +
                     Compat.deviceDiagnostic() + "\n" +
-                    "RAM utilisée par le launcher : " + ramUsageMb() + " Mo\n" +
-                    "CPU moyen du launcher depuis son démarrage : " +
-                    processCpuPercent() + " % d'un cœur\n" +
-                    "Jauge CPU : " + cpuGaugeLabel() +
-                    "\nSource CPU : " + SystemStats.cpuSource +
-                    "\nMétéo : " +
+                    L.s(R.string.s_ram_utilisee_par_le_launcher) + ramUsageMb() + L.s(R.string.s_mo_n) +
+                    L.s(R.string.s_cpu_moyen_du_launcher_depuis_son_demarra) +
+                    processCpuPercent() + L.s(R.string.s_d_un_cur_n) +
+                    L.s(R.string.s_jauge_cpu) + cpuGaugeLabel() +
+                    L.s(R.string.s_nsource_cpu) + SystemStats.cpuSource +
+                    L.s(R.string.s_nmeteo) +
                     fr.brice.s60launcher.weather.Weather.lastError
-                        .ifEmpty { "aucune erreur récente" } +
-                    "\nPartage de connexion : " +
+                        .ifEmpty { L.s(R.string.s_aucune_erreur_recente) } +
+                    L.s(R.string.s_npartage_de_connexion) +
                     prefs.hotspotRouteDiagnostic.ifEmpty {
-                        "bouton Partage pas encore utilisé"
+                        L.s(R.string.s_bouton_partage_pas_encore_utilise)
                     } +
                     "\n\n" + NetworkStatus.diagnostic(this)
             )
@@ -865,14 +878,14 @@ class SettingsActivity : Activity() {
 
     private fun showLicenses() {
         val text = android.widget.TextView(this).apply {
-            text = LICENSES_TEXT
+            text = L.s(R.string.licenses_text)
             textSize = 13f
             setTextColor(SymbianUi.TEXT)
             setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         val scroll = android.widget.ScrollView(this).apply { addView(text) }
         SymbianUi.alert(this)
-            .setTitle("Licences open source")
+            .setTitle(L.s(R.string.s_licences_open_source))
             .setView(scroll)
             .setPositiveButton("OK", null)
             .show()
@@ -897,10 +910,10 @@ class SettingsActivity : Activity() {
             Toast.makeText(
                 this,
                 if (granted) {
-                    "Type de réseau autorisé : le 4G/3G s'affichera " +
-                        "à côté de l'opérateur"
+                    L.s(R.string.s_type_de_reseau_autorise_le_4g_3g_s_affic) +
+                        L.s(R.string.s_a_cote_de_l_operateur)
                 } else {
-                    "Refusé : pas de signe 4G/3G sans cette autorisation"
+                    L.s(R.string.s_refuse_pas_de_signe_4g_3g_sans_cette_aut)
                 },
                 Toast.LENGTH_LONG
             ).show()
@@ -913,7 +926,7 @@ class SettingsActivity : Activity() {
                 useCurrentPosition()
             } else {
                 Toast.makeText(
-                    this, "Position refusée, choisissez une ville",
+                    this, L.s(R.string.s_position_refusee_choisissez_une_ville),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -932,7 +945,7 @@ class SettingsActivity : Activity() {
                 pendingSystemWallpaper = false
                 Toast.makeText(
                     this,
-                    "Permission refusée : impossible de lire l'image choisie",
+                    L.s(R.string.s_permission_refusee_impossible_de_lire_l),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -950,7 +963,7 @@ class SettingsActivity : Activity() {
             if (uri == null) {
                 if (resultCode == RESULT_OK) {
                     Toast.makeText(
-                        this, "Aucune image reçue de la galerie", Toast.LENGTH_LONG
+                        this, L.s(R.string.s_aucune_image_recue_de_la_galerie), Toast.LENGTH_LONG
                     ).show()
                 }
                 return
@@ -959,13 +972,13 @@ class SettingsActivity : Activity() {
             val error = ImageImport.copyToFile(this, uri, file, MAX_WALLPAPER_BYTES)
             if (error != null) {
                 Toast.makeText(
-                    this, "Impossible de lire l'image : $error", Toast.LENGTH_LONG
+                    this, L.s(R.string.s_impossible_de_lire_l_image, error), Toast.LENGTH_LONG
                 ).show()
                 return
             }
             if (SymbianUi.decodeSampled(file, 960) == null) {
                 Toast.makeText(
-                    this, "Image illisible, fond précédent conservé",
+                    this, L.s(R.string.s_image_illisible_fond_precedent_conserve),
                     Toast.LENGTH_LONG
                 ).show()
                 return
@@ -974,12 +987,12 @@ class SettingsActivity : Activity() {
             SymbianUi.invalidateWallpaperCache()
             SymbianUi.refreshTheme(this, prefs)
             rebuildItems()
-            Toast.makeText(this, "Fond d'écran appliqué", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_fond_d_ecran_applique), Toast.LENGTH_SHORT).show()
             SymbianUi.alert(this)
-                .setTitle("Fond d'écran")
-                .setMessage("Appliquer aussi cette image comme fond d'écran du système ?")
-                .setPositiveButton("Oui") { _, _ -> applySystemWallpaper() }
-                .setNegativeButton("Non", null)
+                .setTitle(L.s(R.string.s_fond_d_ecran))
+                .setMessage(L.s(R.string.s_appliquer_aussi_cette_image_comme_fond_d))
+                .setPositiveButton(L.s(R.string.s_oui)) { _, _ -> applySystemWallpaper() }
+                .setNegativeButton(L.s(R.string.s_non), null)
                 .show()
         }
     }
@@ -989,14 +1002,16 @@ class SettingsActivity : Activity() {
             val bmp = SymbianUi.decodeSampled(SymbianUi.wallpaperFile(this), 1080)
             if (bmp != null) {
                 WallpaperManager.getInstance(this).setBitmap(bmp)
-                Toast.makeText(this, "Fond système mis à jour", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, L.s(R.string.s_fond_systeme_mis_a_jour), Toast.LENGTH_SHORT).show()
             }
         } catch (_: Exception) {
-            Toast.makeText(this, "Échec de la mise à jour du fond système", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_echec_de_la_mise_a_jour_du_fond_systeme), Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Keys.record(event)
+        Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
         // Touche maintenue : ne pas invoquer l'action en rafale
         // (bascules qui s'annulent, dialogues empilés). Flèches libres.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&
@@ -1071,42 +1086,3 @@ class SettingsActivity : Activity() {
 }
 
 
-private const val LICENSES_TEXT = """Technologies utilisées
-
-• Kotlin et sa bibliothèque standard
-  Copyright JetBrains s.r.o. et contributeurs Kotlin
-  Licence Apache 2.0
-  https://www.apache.org/licenses/LICENSE-2.0
-
-• Android SDK et API Android
-  Copyright The Android Open Source Project
-  Licence Apache 2.0 (sauf mention contraire)
-
-• Données météo : Open-Meteo
-  https://open-meteo.com
-  Données sous licence Creative Commons Attribution 4.0
-  International (CC BY 4.0)
-  https://creativecommons.org/licenses/by/4.0/
-
-• Sprites de la mascotte chat (marche, course,
-  saut, repos, glissade) : fournis par Brice
-  pour ce projet.
-
-• Police pixel embarquée : création originale pour
-  S60 Launcher, librement réutilisable avec le projet.
-
-• Aucune bibliothèque tierce n'est embarquée dans
-  l'application : pas d'AndroidX, pas de WebView,
-  uniquement les vues Android classiques.
-
-• Les packs d'icônes installés par l'utilisateur
-  restent la propriété de leurs auteurs respectifs
-  et sous leurs propres licences.
-
-• S60 Launcher lui-même est publié sous licence MIT
-  (Copyright © 2026 Brice).
-
-• Les noms de marques éventuellement cités appartiennent
-  à leurs propriétaires. S60 Launcher est un projet
-  indépendant, sans affiliation avec Nokia, Microsoft,
-  Apple ou Google."""

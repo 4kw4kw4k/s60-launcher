@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.weather
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -59,7 +62,8 @@ object Weather {
         if (cleaned.isEmpty()) return emptyList()
         val encoded = URLEncoder.encode(cleaned, "UTF-8")
         val url = "https://geocoding-api.open-meteo.com/v1/search" +
-            "?name=$encoded&count=5&language=fr&format=json"
+            "?name=$encoded&count=5&language=" +
+                (if (fr.brice.s60launcher.L.isEnglish()) "en" else "fr") + "&format=json"
         val json = getJson(context, url) ?: return emptyList()
         return try {
             val results = json.optJSONArray("results") ?: return emptyList()
@@ -84,28 +88,28 @@ object Weather {
 
     /** Libellé français des codes météo WMO renvoyés par Open-Meteo. */
     fun label(code: Int): String = when (code) {
-        0 -> "Ensoleillé"
-        1 -> "Peu nuageux"
-        2 -> "Partiellement nuageux"
-        3 -> "Couvert"
-        45, 48 -> "Brouillard"
-        51, 53, 55 -> "Bruine"
-        56, 57 -> "Bruine verglaçante"
-        61 -> "Pluie faible"
-        63 -> "Pluie"
-        65 -> "Forte pluie"
-        66, 67 -> "Pluie verglaçante"
-        71 -> "Neige faible"
-        73 -> "Neige"
-        75 -> "Forte neige"
-        77 -> "Grains de neige"
-        80 -> "Averses faibles"
-        81 -> "Averses"
-        82 -> "Fortes averses"
-        85, 86 -> "Averses de neige"
-        95 -> "Orage"
-        96, 99 -> "Orage et grêle"
-        else -> "Météo"
+        0 -> L.s(R.string.s_ensoleille)
+        1 -> L.s(R.string.s_peu_nuageux)
+        2 -> L.s(R.string.s_partiellement_nuageux)
+        3 -> L.s(R.string.s_couvert)
+        45, 48 -> L.s(R.string.s_brouillard)
+        51, 53, 55 -> L.s(R.string.s_bruine)
+        56, 57 -> L.s(R.string.s_bruine_verglacante)
+        61 -> L.s(R.string.s_pluie_faible)
+        63 -> L.s(R.string.s_pluie)
+        65 -> L.s(R.string.s_forte_pluie)
+        66, 67 -> L.s(R.string.s_pluie_verglacante)
+        71 -> L.s(R.string.s_neige_faible)
+        73 -> L.s(R.string.s_neige)
+        75 -> L.s(R.string.s_forte_neige)
+        77 -> L.s(R.string.s_grains_de_neige)
+        80 -> L.s(R.string.s_averses_faibles)
+        81 -> L.s(R.string.s_averses)
+        82 -> L.s(R.string.s_fortes_averses)
+        85, 86 -> L.s(R.string.s_averses_de_neige)
+        95 -> L.s(R.string.s_orage)
+        96, 99 -> L.s(R.string.s_orage_et_grele)
+        else -> L.s(R.string.s_meteo)
     }
 
     /** Dernière erreur réseau, pour le diagnostic À propos. */
@@ -207,7 +211,7 @@ object Weather {
                         }
                     }
                     throw last ?: java.security.cert.CertificateException(
-                        "aucun gestionnaire de confiance"
+                        L.s(R.string.s_aucun_gestionnaire_de_confiance)
                     )
                 }
 
@@ -224,7 +228,7 @@ object Weather {
                         }
                     }
                     throw last ?: java.security.cert.CertificateException(
-                        "aucun gestionnaire de confiance"
+                        L.s(R.string.s_aucun_gestionnaire_de_confiance)
                     )
                 }
 

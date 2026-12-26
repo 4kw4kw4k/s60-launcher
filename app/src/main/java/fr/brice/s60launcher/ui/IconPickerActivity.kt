@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -62,6 +65,7 @@ class IconPickerActivity : Activity() {
     override fun onResume() {
         super.onResume()
         SymbianUi.applyBrightness(this, prefs)
+        if (::grid.isInitialized) grid.post { grid.requestFocus() }
     }
 
     override fun onUserLeaveHint() {
@@ -74,7 +78,7 @@ class IconPickerActivity : Activity() {
         if (pack.isEmpty()) {
             Toast.makeText(
                 this,
-                "Aucun pack sélectionné : Réglages S60 > Pack d'icônes",
+                L.s(R.string.s_aucun_pack_selectionne_reglages_s60_pack),
                 Toast.LENGTH_LONG
             ).show()
             finish()
@@ -85,7 +89,7 @@ class IconPickerActivity : Activity() {
         if (allNames.isEmpty()) {
             Toast.makeText(
                 this,
-                "Pack illisible : aucun appfilter exploitable",
+                L.s(R.string.s_pack_illisible_aucun_appfilter_exploitab),
                 Toast.LENGTH_LONG
             ).show()
             finish()
@@ -101,9 +105,9 @@ class IconPickerActivity : Activity() {
         names = listOf(ORIGINAL) + filtered
         selectedPos = 0
         titleText.text = if (filter.isEmpty()) {
-            "Icône pour $appLabel (${allNames.size})"
+            L.s(R.string.s_icone_pour, appLabel, allNames.size)
         } else {
-            "Icône pour $appLabel : « $filter » (${filtered.size})"
+            L.s(R.string.s_icone_pour_2, appLabel, filter, filtered.size)
         }
         emptyText.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
@@ -137,7 +141,7 @@ class IconPickerActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleText = SymbianUi.text(this, "Icône", 16f, bold = true)
+        titleText = SymbianUi.text(this, L.s(R.string.s_icone_2), 16f, bold = true)
         titleBar.addView(titleText)
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
@@ -177,7 +181,7 @@ class IconPickerActivity : Activity() {
         grid.adapter = adapter
         content.addView(grid, FrameLayout.LayoutParams(-1, -1))
         emptyText = SymbianUi.text(
-            this, "Aucune icône pour ce filtre", 15f, gravity = Gravity.CENTER
+            this, L.s(R.string.s_aucune_icone_pour_ce_filtre), 15f, gravity = Gravity.CENTER
         ).apply { visibility = View.GONE }
         content.addView(emptyText, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         column.addView(content)
@@ -189,11 +193,11 @@ class IconPickerActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val left = SymbianUi.text(this, "Lettres : filtrer", 12f, SymbianUi.TEXT_DIM)
+        val left = SymbianUi.text(this, L.s(R.string.s_lettres_filtrer), 12f, SymbianUi.TEXT_DIM)
         val center = SymbianUi.text(
-            this, "OK : appliquer", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER
+            this, L.s(R.string.s_ok_appliquer), 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER
         )
-        val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
+        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
         back.setOnClickListener { finish() }
         softBar.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(center, LinearLayout.LayoutParams(0, -2, 1f))
@@ -219,7 +223,7 @@ class IconPickerActivity : Activity() {
             }
             prefs.setCustomIcon(component, null)
             prefs.setPackIconChoice(component, null)
-            Toast.makeText(this, "$appLabel : icône d'origine", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_icone_d_origine, appLabel), Toast.LENGTH_SHORT).show()
         } else {
             // Le choix manuel remplace une éventuelle image importée.
             prefs.customIcon(component)?.let { old ->
@@ -227,10 +231,16 @@ class IconPickerActivity : Activity() {
             }
             prefs.setCustomIcon(component, null)
             prefs.setPackIconChoice(component, "$pack|$name")
-            Toast.makeText(this, "$appLabel : icône « $name »", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_icone, appLabel, name), Toast.LENGTH_SHORT).show()
         }
         AppRepository(this).clearIconCache()
         finish()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Keys.record(event)
+        Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -316,7 +326,7 @@ class IconPickerActivity : Activity() {
             val label = cell.findViewWithTag<TextView>("label")
             if (name == ORIGINAL) {
                 icon.setImageDrawable(null)
-                label.text = "Icône d'origine"
+                label.text = L.s(R.string.s_icone_d_origine_2)
             } else {
                 val thumb = thumbnail(name)
                 if (thumb != null) {

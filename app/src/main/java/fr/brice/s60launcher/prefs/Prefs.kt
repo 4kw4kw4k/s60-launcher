@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.prefs
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.KeyEvent
@@ -10,6 +13,11 @@ import org.json.JSONObject
 class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.applicationContext.getSharedPreferences("s60_launcher", Context.MODE_PRIVATE)
+
+    /** Langue de l'interface : "system", "fr" ou "en". */
+    var language: String
+        get() = sp.getString("language", "system") ?: "system"
+        set(v) = fr.brice.s60launcher.L.setPref(v)
 
     var clock24: Boolean
         get() = sp.getBoolean("clock24", true)
@@ -127,6 +135,16 @@ class Prefs(context: Context) {
     var weatherCity: String
         get() = sp.getString("weatherCity", "") ?: ""
         set(v) = sp.edit().putString("weatherCity", v).apply()
+
+    /**
+     * Nom de ville affichable : « Ma position » / « My location » a pu
+     * être stocké dans l'autre langue, on le réaffiche dans la langue
+     * courante sans toucher à la valeur persistée.
+     */
+    fun weatherCityDisplay(): String =
+        if (weatherCity == "Ma position" || weatherCity == "My location")
+            fr.brice.s60launcher.L.s(fr.brice.s60launcher.R.string.s_ma_position)
+        else weatherCity
 
     var weatherLatitude: Double
         get() = sp.getFloat("weatherLatitude", Float.NaN).toDouble().let {
@@ -330,7 +348,7 @@ class Prefs(context: Context) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("id")
             if (id.isEmpty() || out.any { it.id == id }) continue
-            out.add(Folder(id, o.optString("name", "Dossier").take(60)))
+            out.add(Folder(id, o.optString("name", L.s(R.string.s_dossier)).take(60)))
         }
         return out
     }
@@ -457,25 +475,26 @@ class Prefs(context: Context) {
 
         const val MAX_TOGGLES = 5
 
-        /** Catalogue des raccourcis : identifiant -> libellé court. */
-        val TOGGLE_CATALOG: List<Pair<String, String>> = listOf(
-            "wifi" to "Wi-Fi",
-            "bluetooth" to "Bluetooth",
-            "airplane" to "Avion",
-            "data" to "Data",
-            "hotspot" to "Partage",
-            "torch" to "Torche",
-            "gps" to "GPS",
-            "dnd" to "Silence",
-            "rotation" to "Rotation",
-            "brightness" to "Lumière"
+        /** Catalogue des raccourcis : identifiant -> ressource du libellé. */
+        val TOGGLE_CATALOG: List<Pair<String, Int>> = listOf(
+            "wifi" to fr.brice.s60launcher.R.string.toggle_wifi,
+            "bluetooth" to fr.brice.s60launcher.R.string.toggle_bluetooth,
+            "airplane" to fr.brice.s60launcher.R.string.toggle_airplane,
+            "data" to fr.brice.s60launcher.R.string.toggle_data,
+            "hotspot" to fr.brice.s60launcher.R.string.toggle_hotspot,
+            "torch" to fr.brice.s60launcher.R.string.toggle_torch,
+            "gps" to fr.brice.s60launcher.R.string.toggle_gps,
+            "dnd" to fr.brice.s60launcher.R.string.toggle_dnd,
+            "rotation" to fr.brice.s60launcher.R.string.toggle_rotation,
+            "brightness" to fr.brice.s60launcher.R.string.toggle_brightness
         )
 
         val DEFAULT_TOGGLES: List<String> =
             listOf("wifi", "bluetooth", "airplane", "data")
 
         fun toggleLabel(id: String): String =
-            TOGGLE_CATALOG.firstOrNull { it.first == id }?.second ?: id
+            TOGGLE_CATALOG.firstOrNull { it.first == id }
+                ?.let { fr.brice.s60launcher.L.s(it.second) } ?: id
 
         /** Touches qui ne doivent jamais devenir des touches programmables. */
         val DANGEROUS_KEYS = setOf(
@@ -491,16 +510,16 @@ class Prefs(context: Context) {
         )
 
         fun actionLabel(action: String): String = when {
-            action == ACTION_MENU -> "App"
+            action == ACTION_MENU -> L.s(R.string.app_label)
             action == ACTION_CONTACTS -> "Contacts"
-            action == ACTION_SETTINGS -> "Réglages"
-            action == ACTION_PHONE -> "Téléphone"
+            action == ACTION_SETTINGS -> L.s(R.string.s_reglages)
+            action == ACTION_PHONE -> L.s(R.string.s_telephone)
             action == ACTION_MESSAGES -> "Messages"
-            action == ACTION_CAMERA -> "Photo"
-            action == ACTION_MUSIC -> "Musique"
+            action == ACTION_CAMERA -> L.s(R.string.photo_label)
+            action == ACTION_MUSIC -> L.s(R.string.s_musique)
             action == ACTION_NOTIFICATIONS -> "Notifications"
             action.startsWith(ACTION_APP_PREFIX) -> "Application"
-            else -> "App"
+            else -> L.s(R.string.app_label)
         }
     }
 }

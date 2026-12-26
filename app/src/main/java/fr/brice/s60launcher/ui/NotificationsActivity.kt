@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -82,6 +85,7 @@ class NotificationsActivity : Activity() {
             return
         }
         SymbianUi.applyBrightness(this, prefs)
+        if (::list.isInitialized && currentFocus == null) list.post { list.requestFocus() }
         SymbianUi.refreshTheme(this, prefs)
         if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
             recreate()
@@ -143,7 +147,7 @@ class NotificationsActivity : Activity() {
         // Keitai (« RéseBouygues »). Seul l'opérateur, en poids 1,
         // se tronque proprement.
         networkRow.addView(
-            SymbianUi.text(this, "Réseau", 13f, SymbianUi.TEXT_DIM, bold = true).apply {
+            SymbianUi.text(this, L.s(R.string.s_reseau), 13f, SymbianUi.TEXT_DIM, bold = true).apply {
                 maxLines = 1
             },
             LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(8) }
@@ -236,7 +240,7 @@ class NotificationsActivity : Activity() {
             setPadding(dp(6), dp(4), dp(6), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        deleteAllButton = actionButton("Tout effacer") { deleteAll() }
+        deleteAllButton = actionButton(L.s(R.string.s_tout_effacer)) { deleteAll() }
         SymbianUi.applyPanel(deleteAllButton, false)
         buttonRow.addView(deleteAllButton, LinearLayout.LayoutParams(0, -2, 1f))
         column.addView(buttonRow)
@@ -248,9 +252,9 @@ class NotificationsActivity : Activity() {
             setPadding(dp(8), dp(7), dp(8), dp(7))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        leftSoftText = SymbianUi.text(this, "Ouvrir", 14f, bold = true)
+        leftSoftText = SymbianUi.text(this, L.s(R.string.s_ouvrir), 14f, bold = true)
         val hint = SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, "Retour", 14f, bold = true, gravity = Gravity.END)
+        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
         leftSoftText.setOnClickListener { onLeftSoft() }
         back.setOnClickListener { finish() }
         softBar.addView(leftSoftText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -325,9 +329,9 @@ class NotificationsActivity : Activity() {
                 if (systemAllowed) View.GONE else View.VISIBLE
             if (!systemAllowed) {
                 brightnessNote.text =
-                    "Luminosité du launcher seul : l'écriture du réglage " +
-                        "système n'est pas autorisée. OK sur la ligne " +
-                        "Lumi. pour ouvrir l'autorisation."
+                    L.s(R.string.s_luminosite_du_launcher_seul_l_ecriture_d) +
+                        L.s(R.string.s_systeme_n_est_pas_autorisee_ok_sur_la_li) +
+                        L.s(R.string.s_lumi_pour_ouvrir_l_autorisation)
             }
         }
     }
@@ -391,7 +395,7 @@ class NotificationsActivity : Activity() {
             brightnessWarned = true
             Toast.makeText(
                 this,
-                "Luminosité du launcher seul : réglage système non autorisé",
+                L.s(R.string.s_luminosite_du_launcher_seul_reglage_syst),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -419,7 +423,7 @@ class NotificationsActivity : Activity() {
 
     private fun deleteItem(item: fr.brice.s60launcher.music.NotifItem) {
         if (!item.clearable) {
-            Toast.makeText(this, "Cette notification ne peut pas être effacée", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_cette_notification_ne_peut_pas_etre_effa), Toast.LENGTH_SHORT).show()
             return
         }
         MediaNotificationListener.instance?.cancelNotification(item.key)
@@ -442,9 +446,9 @@ class NotificationsActivity : Activity() {
         if (lastNetworkAt != 0L && nowMs - lastNetworkAt < 10000L) return
         lastNetworkAt = nowMs
         val status = NetworkStatus.read(this)
-        val carrier = status.carrier.ifEmpty { "Aucun opérateur" }
+        val carrier = status.carrier.ifEmpty { L.s(R.string.s_aucun_operateur) }
         if (carrierText.text != carrier) carrierText.text = carrier
-        val connection = status.connectionLabel.ifEmpty { "Hors ligne" }
+        val connection = status.connectionLabel.ifEmpty { L.s(R.string.s_hors_ligne) }
         if (connectionText.text != connection) connectionText.text = connection
     }
 
@@ -483,14 +487,14 @@ class NotificationsActivity : Activity() {
         emptyText.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         emptyText.text = when {
             !hasAccess ->
-                "Accès aux notifications non autorisé.\n\n" +
-                    "Appuyez sur la touche programmable gauche pour l'autoriser " +
-                    "(indispensable aussi pour le panneau musical)."
+                L.s(R.string.s_acces_aux_notifications_non_autorise_n_n) +
+                    L.s(R.string.s_appuyez_sur_la_touche_programmable_gauch_2) +
+                    L.s(R.string.s_indispensable_aussi_pour_le_panneau_musi)
             MediaNotificationListener.instance == null ->
-                "Service de notifications en cours de démarrage…"
-            else -> "Aucune notification"
+                L.s(R.string.s_service_de_notifications_en_cours_de_dem)
+            else -> L.s(R.string.s_aucune_notification)
         }
-        leftSoftText.text = if (hasAccess) "Ouvrir" else "Autoriser"
+        leftSoftText.text = if (hasAccess) L.s(R.string.s_ouvrir) else L.s(R.string.s_autoriser)
         buttonRow.visibility =
             if (hasAccess && items.isNotEmpty()) View.VISIBLE else View.GONE
         val buttonFocused = currentFocus == deleteAllButton
@@ -515,7 +519,7 @@ class NotificationsActivity : Activity() {
             try {
                 startActivity(Compat.notificationListenerSettingsIntent())
             } catch (_: Exception) {
-                Toast.makeText(this, "Réglages introuvables", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, L.s(R.string.s_reglages_introuvables), Toast.LENGTH_SHORT).show()
             }
         } else {
             openItem(selectedPos)
@@ -530,22 +534,22 @@ class NotificationsActivity : Activity() {
     private fun openItem(item: NotifItem) {
         val intent = item.contentIntent
         if (intent == null) {
-            Toast.makeText(this, "Cette notification ne s'ouvre pas", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_cette_notification_ne_s_ouvre_pas), Toast.LENGTH_SHORT).show()
             return
         }
         try {
             intent.send()
             finish()
         } catch (_: Exception) {
-            Toast.makeText(this, "Impossible d'ouvrir cette notification", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L.s(R.string.s_impossible_d_ouvrir_cette_notification), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showOptions() {
         val item = items.getOrNull(selectedPos) ?: return
-        val labels = mutableListOf("Ouvrir")
-        if (item.clearable) labels.add("Effacer")
-        labels.add("Tout effacer")
+        val labels = mutableListOf(L.s(R.string.s_ouvrir))
+        if (item.clearable) labels.add(L.s(R.string.s_effacer))
+        labels.add(L.s(R.string.s_tout_effacer))
         SymbianUi.alert(this)
             .setTitle(item.title)
             .setItems(labels.toTypedArray()) { _, which ->
@@ -553,15 +557,17 @@ class NotificationsActivity : Activity() {
                     // L'élément capturé à l'ouverture du menu, pas la
                     // position courante (la liste se rafraîchit toutes
                     // les 3 s, menu ouvert ou non).
-                    "Ouvrir" -> openItem(item)
-                    "Effacer" -> deleteItem(item)
-                    "Tout effacer" -> deleteAll()
+                    L.s(R.string.s_ouvrir) -> openItem(item)
+                    L.s(R.string.s_effacer) -> deleteItem(item)
+                    L.s(R.string.s_tout_effacer) -> deleteAll()
                 }
             }
             .show()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Keys.record(event)
+        Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
         // Touche maintenue : pas de rafale (ouvrir, effacer, options).
         // Les flèches gardent leur répétition (liste et sliders).
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0 &&
@@ -623,8 +629,8 @@ class NotificationsActivity : Activity() {
                     !Compat.canWriteSettings(this) -> {
                     Toast.makeText(
                         this,
-                        "Autorisez la modification des réglages système " +
-                            "pour la luminosité de tout l'appareil",
+                        L.s(R.string.s_autorisez_la_modification_des_reglages_s) +
+                            L.s(R.string.s_pour_la_luminosite_de_tout_l_appareil),
                         Toast.LENGTH_LONG
                     ).show()
                     // Écran d'autorisation API 23+ seulement ; avant,
@@ -634,8 +640,8 @@ class NotificationsActivity : Activity() {
                     if (!Compat.openWriteSettings(this)) {
                         Toast.makeText(
                             this,
-                            "Écran d'autorisation introuvable sur cet " +
-                                "appareil : luminosité du launcher seul",
+                            L.s(R.string.s_ecran_d_autorisation_introuvable_sur_cet) +
+                                L.s(R.string.s_appareil_luminosite_du_launcher_seul),
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -704,7 +710,7 @@ class NotificationsActivity : Activity() {
     private fun formatTime(postTime: Long): String {
         val now = System.currentTimeMillis()
         val pattern = if (now - postTime < 24 * 60 * 60 * 1000L) "HH:mm" else "dd/MM HH:mm"
-        return SimpleDateFormat(pattern, Locale.FRENCH).format(Date(postTime))
+        return SimpleDateFormat(pattern, fr.brice.s60launcher.L.locale()).format(Date(postTime))
     }
 
     private fun dp(value: Int): Int = SymbianUi.dp(this, value)

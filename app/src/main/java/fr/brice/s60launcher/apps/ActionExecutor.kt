@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.apps
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -54,7 +57,7 @@ object ActionExecutor {
             else -> start(context, Intent(context, DrawerActivity::class.java))
         }
         if (!ok) {
-            Toast.makeText(context, "Aucune application pour cette action", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, L.s(R.string.s_aucune_application_pour_cette_action), Toast.LENGTH_SHORT).show()
         }
     }
 

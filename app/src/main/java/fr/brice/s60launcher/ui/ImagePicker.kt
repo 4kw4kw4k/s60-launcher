@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.content.Intent
 
@@ -190,10 +193,10 @@ object ImageImport {
                 }
                 if (!ok) {
                     tmp.delete()
-                    return "image trop volumineuse (32 Mio maximum)"
+                    return L.s(R.string.s_image_trop_volumineuse_32_mio_maximum)
                 }
                 if (tmp.length() == 0L) {
-                    lastError = java.io.IOException("fichier vide")
+                    lastError = java.io.IOException(L.s(R.string.s_fichier_vide))
                     continue
                 }
                 val bounds = android.graphics.BitmapFactory.Options()
@@ -203,13 +206,13 @@ object ImageImport {
                     // La première voie a pu livrer autre chose que
                     // l'image (vignette, page d'erreur…) : essayer les
                     // autres voies avant d'abandonner.
-                    lastError = java.io.IOException("format d'image non reconnu")
+                    lastError = java.io.IOException(L.s(R.string.s_format_d_image_non_reconnu))
                     tmp.delete()
                     continue
                 }
                 if (bounds.outWidth > 65535 || bounds.outHeight > 65535) {
                     tmp.delete()
-                    return "image trop grande"
+                    return L.s(R.string.s_image_trop_grande)
                 }
                 // Décodage réel en miniature : un en-tête valide mais
                 // des données tronquées ne doivent pas remplacer le
@@ -227,7 +230,7 @@ object ImageImport {
                     }
                 )
                 if (probe == null) {
-                    lastError = java.io.IOException("image illisible ou tronquée")
+                    lastError = java.io.IOException(L.s(R.string.s_image_illisible_ou_tronquee))
                     tmp.delete()
                     continue
                 }
@@ -246,7 +249,7 @@ object ImageImport {
         }
         tmp.delete()
         return lastError?.message ?: lastError?.javaClass?.simpleName
-            ?: "lecture impossible"
+            ?: L.s(R.string.s_lecture_impossible)
     }
 
     private fun openStrategies(

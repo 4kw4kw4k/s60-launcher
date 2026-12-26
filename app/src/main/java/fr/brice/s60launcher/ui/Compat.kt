@@ -1,5 +1,8 @@
 package fr.brice.s60launcher.ui
 
+import fr.brice.s60launcher.L
+import fr.brice.s60launcher.R
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -121,9 +124,9 @@ object Compat {
         } catch (_: Exception) {
             ""
         }
-        return "Appareil : " + Build.MANUFACTURER + " " + Build.MODEL +
-            "\nAndroid : " + Build.VERSION.RELEASE +
+        return L.s(R.string.s_appareil) + Build.MANUFACTURER + " " + Build.MODEL +
+            L.s(R.string.s_nandroid) + Build.VERSION.RELEASE +
             " (API " + Build.VERSION.SDK_INT + ")" +
-            "\nABI : " + abis.ifEmpty { "inconnue" }
+            L.s(R.string.s_nabi) + abis.ifEmpty { "inconnue" }
     }
 }

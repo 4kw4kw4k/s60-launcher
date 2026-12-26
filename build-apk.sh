@@ -15,7 +15,7 @@ BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 APP="app/src/main"
 BUILD="build/manual"
-OUT="${1:-$HOME/workspace/goals/launcher-android-r-tro-symbian-s60/files/S60-Launcher-1.7.38.apk}"
+OUT="${1:-$HOME/workspace/goals/launcher-android-r-tro-symbian-s60/files/S60-Launcher-1.7.40.apk}"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$(dirname "$OUT")"
@@ -29,8 +29,8 @@ echo "== Ressources (aapt2) =="
   --java "$BUILD/gen" \
   --min-sdk-version 21 \
   --target-sdk-version 34 \
-  --version-code 75 \
-  --version-name 1.7.38 \
+  --version-code 77 \
+  --version-name 1.7.40 \
   -A "$APP/assets" \
   "$BUILD/res.zip"
 
