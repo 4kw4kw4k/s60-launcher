@@ -345,4 +345,7 @@
     <string name="s_diag_touches_aide">"Appuyez sur les flèches et OK. KEY = touche reçue. MOTION seul = le firmware convertit le D-pad en pointeur souris (Kyocera : appui long F3 pour basculer). Retour ferme."</string>
     <string name="s_diag_touches_vide">"(aucun événement pour l'instant)"</string>
     <string name="s_diag_touches_valeur">"Touche 0 sur l'accueil"</string>
+    <string name="clock_style_title">"Horloge"</string>
+    <string name="clock_digital">"Digitale"</string>
+    <string name="clock_analog">"Analogique"</string>
 </resources>

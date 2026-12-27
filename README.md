@@ -19,7 +19,7 @@ on a SHARP SHF34 (Android 5.1.1). Thanks!
   <img src="docs/screenshots/about.jpg" alt="About" width="240">
 </p>
 
-Current version: **1.7.41** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
+Current version: **1.7.43** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
 
 ## Features
@@ -33,8 +33,9 @@ no native code, one universal APK · package `fr.brice.s60launcher`
   pressing **0** on the home screen opens a key diagnostic showing
   exactly what your phone sends.
 - **S60-style home screen.** Status bar (carrier, network type, battery,
-  notifications), clock, date, Active Standby-style favourites row, music
-  panel, and configurable soft key labels.
+  notifications), digital or analogue clock (Settings > Clock, drawn in
+  the active theme's style), date, Active Standby-style favourites row,
+  music panel, and configurable soft key labels.
 - **App menu.** Grid (3–5 columns), alphabetical order or custom order,
   folders, favourites, per-app custom icons, and app info. Long-press OK
   (or Menu) for options, including **Uninstall…** with a launcher
@@ -53,8 +54,9 @@ no native code, one universal APK · package `fr.brice.s60launcher`
   package-level matching, background/mask applied to unmapped icons, and a
   coverage report when you pick a pack. You can also pick any icon from
   the pack for a specific app by hand, and revert to the original icon.
-- **French and English.** Settings > Language: System, Français or
-  English, applied immediately, dates included.
+- **French, English and Japanese.** Settings > Language: System,
+  Français, English or 日本語, applied immediately, dates and sorting
+  included.
 - **Music panel.** Title, artist, album, artwork, progress, play/pause and
   track skipping via MediaSession. Needs notification access permission,
   requested from the home screen or settings.

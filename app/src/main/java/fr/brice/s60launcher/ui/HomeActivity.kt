@@ -61,6 +61,7 @@ class HomeActivity : Activity() {
     private lateinit var batteryView: BatteryView
     private lateinit var batteryText: TextView
     private lateinit var clockText: TextView
+    private lateinit var analogClock: AnalogClockView
     private lateinit var dateText: TextView
     private lateinit var weatherBlock: LinearLayout
     private lateinit var weatherTempText: TextView
@@ -113,7 +114,12 @@ class HomeActivity : Activity() {
     private val clockFormat24 = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val clockFormat12 = SimpleDateFormat("h:mm a", Locale.getDefault())
     private fun dateFormat() = SimpleDateFormat(
-        if (fr.brice.s60launcher.L.isEnglish()) "EEEE, d MMMM" else "EEEE d MMMM",
+        when (fr.brice.s60launcher.L.locale().language) {
+            "en" -> "EEEE, d MMMM"
+            // Ordre japonais : mois, jour, jour de semaine.
+            "ja" -> "M月d日 EEEE"
+            else -> "EEEE d MMMM"
+        },
         fr.brice.s60launcher.L.locale()
     )
     private var lastBadgeCounts: Map<String, Int> = emptyMap()
@@ -253,9 +259,9 @@ class HomeActivity : Activity() {
         if (SymbianUi.style != SymbianUi.Style.AERO) return
         if (SymbianUi.HOME_SCRIM != Color.TRANSPARENT) return
         view.setShadowLayer(
-            2f, 1f, 1f,
+            3f, 0f, 1f,
             if (SymbianUi.HOME_TEXT == Color.BLACK) 0x99FFFFFF.toInt()
-            else Color.BLACK
+            else 0xB3000000.toInt()
         )
     }
 
@@ -347,9 +353,17 @@ class HomeActivity : Activity() {
             }
         }
         applyHomeShadow(clockText)
+        // Horloge analogique (réglage) : même bloc, date conservée
+        // dessous, météo à droite inchangée. La mascotte ne monte
+        // jamais au-dessus des favoris, donc jamais sur le cadran.
+        analogClock = AnalogClockView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            visibility = View.GONE
+        }
         dateText = SymbianUi.text(this, "", 14f, SymbianUi.HOME_TEXT_DIM)
         applyHomeShadow(dateText)
         clockBlock.addView(clockText)
+        clockBlock.addView(analogClock)
         clockBlock.addView(dateText)
         clockRow.addView(clockBlock)
 
@@ -454,6 +468,7 @@ class HomeActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
             scaleType = ImageView.ScaleType.CENTER_CROP
             setBackgroundColor(SymbianUi.BLUE)
+            SymbianUi.roundCorners(this, 10)
         }
         val musicTexts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -469,6 +484,7 @@ class HomeActivity : Activity() {
         }
         musicProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
+            progressDrawable = SymbianUi.progressDrawable()
             layoutParams = LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(5) }
         }
         musicTime = SymbianUi.text(this, "", 11f, SymbianUi.TEXT_DIM)
@@ -644,6 +660,7 @@ class HomeActivity : Activity() {
             val icon = ImageView(this).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
                 scaleType = ImageView.ScaleType.FIT_CENTER
+                SymbianUi.roundCorners(this, 8)
                 setImageDrawable(repo.iconFor(entry))
             }
             val iconWrap = FrameLayout(this).apply {
@@ -660,10 +677,12 @@ class HomeActivity : Activity() {
                 applyHomeShadow(this)
                 layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
-            // Deux lignes, mots entiers ou abréviation propre avec point.
-            val metrics = resources.displayMetrics
-            val cellDp = (metrics.widthPixels / metrics.density).toInt() / 5 - 8
-            SymbianUi.appLabel(label, entry.label, cellDp)
+            // Tronqué proprement au repos, défilant sous le curseur :
+            // voir SymbianUi.appLabel.
+            SymbianUi.appLabel(
+                label, entry.label, favoriteCellDp(),
+                zone == Zone.FAVORITES && index == favIndex
+            )
             item.addView(iconWrap)
             item.addView(label)
             favoritesRow.addView(item)
@@ -1412,6 +1431,19 @@ class HomeActivity : Activity() {
         val now = Date()
         val time = (if (prefs.clock24) clockFormat24 else clockFormat12).format(now)
         if (clockText.text != time) clockText.text = time
+        // Digitale ou analogique selon le réglage, bascule immédiate
+        // au retour des réglages sans reconstruire l'accueil.
+        val analog = prefs.clockAnalog
+        clockText.visibility = if (analog) View.GONE else View.VISIBLE
+        analogClock.visibility = if (analog) View.VISIBLE else View.GONE
+        if (analog) {
+            val cal = java.util.Calendar.getInstance()
+            analogClock.setTime(
+                cal.get(java.util.Calendar.HOUR_OF_DAY),
+                cal.get(java.util.Calendar.MINUTE)
+            )
+            analogClock.contentDescription = time
+        }
         val date = dateFormat().format(now)
             .replaceFirstChar { it.uppercase(fr.brice.s60launcher.L.locale()) }
         if (dateText.text != date) dateText.text = date
@@ -1562,12 +1594,24 @@ class HomeActivity : Activity() {
         return "%d:%02d".format(totalSec / 60, totalSec % 60)
     }
 
+    /** Largeur utile d'une cellule favori, pour mesurer les libellés. */
+    private fun favoriteCellDp(): Int {
+        val metrics = resources.displayMetrics
+        return (metrics.widthPixels / metrics.density).toInt() / 5 - 8
+    }
+
     private fun updateFocusUi() {
         for (i in 0 until favoritesRow.childCount) {
             val selected = zone == Zone.FAVORITES && i == favIndex
-            SymbianUi.highlightRow(
-                favoritesRow.getChildAt(i), selected, SymbianUi.HOME_TEXT
-            )
+            val item = favoritesRow.getChildAt(i)
+            // Nom long : tronqué au repos, défilant sous le curseur.
+            val label = (item as? android.view.ViewGroup)
+                ?.getChildAt(1) as? TextView
+            val entry = favorites.getOrNull(i)
+            if (label != null && entry != null) {
+                SymbianUi.appLabel(label, entry.label, favoriteCellDp(), selected)
+            }
+            SymbianUi.highlightRow(item, selected, SymbianUi.HOME_TEXT)
         }
         toggleViews.forEachIndexed { i, view ->
             val on = toggleState(currentToggleIds.getOrNull(i) ?: "")

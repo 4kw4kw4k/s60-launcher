@@ -223,6 +223,7 @@ class AppPickerActivity : Activity() {
                 addView(ImageView(this@AppPickerActivity).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
                     scaleType = ImageView.ScaleType.FIT_CENTER
+                    SymbianUi.roundCorners(this, 7)
                 })
                 addView(SymbianUi.text(this@AppPickerActivity, "", 15f).apply {
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(10) }

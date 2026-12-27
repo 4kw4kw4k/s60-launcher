@@ -32,7 +32,7 @@ class CatMascotView(context: Context) : View(context) {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private var atlas: Bitmap? = null
 
     private var running = false

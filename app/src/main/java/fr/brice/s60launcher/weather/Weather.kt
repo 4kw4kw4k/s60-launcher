@@ -63,7 +63,7 @@ object Weather {
         val encoded = URLEncoder.encode(cleaned, "UTF-8")
         val url = "https://geocoding-api.open-meteo.com/v1/search" +
             "?name=$encoded&count=5&language=" +
-                (if (fr.brice.s60launcher.L.isEnglish()) "en" else "fr") + "&format=json"
+                fr.brice.s60launcher.L.locale().language + "&format=json"
         val json = getJson(context, url) ?: return emptyList()
         return try {
             val results = json.optJSONArray("results") ?: return emptyList()

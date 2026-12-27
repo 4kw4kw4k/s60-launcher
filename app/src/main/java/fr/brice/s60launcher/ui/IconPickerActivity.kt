@@ -308,6 +308,7 @@ class IconPickerActivity : Activity() {
                 val icon = ImageView(this@IconPickerActivity).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                     scaleType = ImageView.ScaleType.FIT_CENTER
+                    SymbianUi.roundCorners(this, 8)
                     tag = "icon"
                 }
                 val label = SymbianUi.text(

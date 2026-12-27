@@ -82,7 +82,13 @@ object IconPackManager {
         }
         return found.entries
             .map { IconPack(it.key, it.value) }
-            .sortedBy { it.label.lowercase() }
+            .sortedWith(
+                compareBy(
+                    java.text.Collator.getInstance(
+                        fr.brice.s60launcher.L.locale()
+                    )
+                ) { it.label }
+            )
     }
 
     /** Lit l'appfilter du pack, où qu'il soit rangé. Jamais d'exception. */

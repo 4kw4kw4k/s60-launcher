@@ -197,6 +197,11 @@ class SettingsActivity : Activity() {
                     prefs.clock24 = it == L.s(R.string.s_24_h); rebuildItems()
                 }
             },
+            Item(
+                L.s(R.string.clock_style_title),
+                if (prefs.clockAnalog) L.s(R.string.clock_analog)
+                else L.s(R.string.clock_digital)
+            ) { chooseClockStyle() },
             Item(L.s(R.string.s_boutons_de_raccourcis), toggleShortcutsLabel()) {
                 chooseToggleShortcuts()
             },
@@ -416,12 +421,15 @@ class SettingsActivity : Activity() {
     private fun languageLabel(): String = when (prefs.language) {
         "fr" -> "Français"
         "en" -> "English"
+        "ja" -> "日本語"
         else -> L.s(R.string.language_system)
     }
 
     private fun chooseLanguage() {
-        val labels = arrayOf(L.s(R.string.language_system), "Français", "English")
-        val values = arrayOf("system", "fr", "en")
+        val labels = arrayOf(
+            L.s(R.string.language_system), "Français", "English", "日本語"
+        )
+        val values = arrayOf("system", "fr", "en", "ja")
         SymbianUi.alert(this)
             .setTitle(L.s(R.string.language_title))
             .setSingleChoiceItems(labels, values.indexOf(prefs.language).coerceAtLeast(0)) { dialog, which ->
@@ -430,6 +438,19 @@ class SettingsActivity : Activity() {
                 // Effet immédiat : tout l'écran des réglages est
                 // reconstruit dans la nouvelle langue, sélection gardée.
                 recreate()
+            }
+            .show()
+    }
+
+    /** Horloge digitale (défaut) ou analogique, effet au retour accueil. */
+    private fun chooseClockStyle() {
+        val labels = arrayOf(L.s(R.string.clock_digital), L.s(R.string.clock_analog))
+        SymbianUi.alert(this)
+            .setTitle(L.s(R.string.clock_style_title))
+            .setSingleChoiceItems(labels, if (prefs.clockAnalog) 1 else 0) { dialog, which ->
+                prefs.clockAnalog = which == 1
+                dialog.dismiss()
+                rebuildItems()
             }
             .show()
     }

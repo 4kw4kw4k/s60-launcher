@@ -248,7 +248,16 @@ class DrawerActivity : Activity() {
     private fun highlightSelection() {
         for (i in 0 until grid.childCount) {
             val position = grid.firstVisiblePosition + i
-            SymbianUi.highlightRow(grid.getChildAt(i), position == selectedPos)
+            val child = grid.getChildAt(i)
+            val selected = position == selectedPos
+            // Nom long : tronqué au repos, défilant sous le curseur
+            // (SymbianUi.appLabel, gardé contre les redémarrages).
+            (child.tag as? Holder)?.let { holder ->
+                if (holder.name.isNotEmpty()) {
+                    SymbianUi.appLabel(holder.label, holder.name, cellWidthDp(), selected)
+                }
+            }
+            SymbianUi.highlightRow(child, selected)
         }
     }
 
@@ -802,6 +811,7 @@ class DrawerActivity : Activity() {
                 val icon = ImageView(this@DrawerActivity).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
                     scaleType = ImageView.ScaleType.FIT_CENTER
+                    SymbianUi.roundCorners(this, 8)
                 }
                 val badge = SymbianUi.badgeView(this@DrawerActivity, 0)
                 val iconWrap = FrameLayout(this@DrawerActivity).apply {
@@ -817,7 +827,7 @@ class DrawerActivity : Activity() {
                 ).apply {
                     // Deux lignes, mots entiers : voir SymbianUi.appLabel.
                     maxLines = 2
-                    if (SymbianUi.style == SymbianUi.Style.AERO) setShadowLayer(2f, 1f, 1f, Color.BLACK)
+                    if (SymbianUi.style == SymbianUi.Style.AERO) setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) }
                 }
                 view.addView(iconWrap)
@@ -836,15 +846,21 @@ class DrawerActivity : Activity() {
             when (val entry = entries[position]) {
                 is Entry.App -> {
                     holder.icon.setImageDrawable(repo.iconFor(entry.app))
-                    SymbianUi.appLabel(holder.label, entry.app.label, cellWidthDp())
+                    holder.name = entry.app.label
+                    SymbianUi.appLabel(
+                        holder.label, holder.name, cellWidthDp(),
+                        position == selectedPos
+                    )
                     val n = MediaNotificationListener.badgeCounts[entry.app.packageName] ?: 0
                     holder.badge.text = if (n > 99) "99+" else n.toString()
                     holder.badge.visibility = if (n > 0) View.VISIBLE else View.GONE
                 }
                 is Entry.FolderEntry -> {
                     holder.icon.setImageDrawable(folderDrawable())
+                    holder.name = "${entry.folder.name} (${entry.count})"
                     SymbianUi.appLabel(
-                        holder.label, "${entry.folder.name} (${entry.count})", cellWidthDp()
+                        holder.label, holder.name, cellWidthDp(),
+                        position == selectedPos
                     )
                     holder.badge.visibility = View.GONE
                 }
@@ -854,14 +870,24 @@ class DrawerActivity : Activity() {
         }
     }
 
-    private class Holder(val icon: ImageView, val label: TextView, val badge: TextView)
+    private class Holder(val icon: ImageView, val label: TextView, val badge: TextView) {
+        /** Nom complet, pour tronquer/défiler sans relire l'entrée. */
+        var name: String = ""
+    }
 
     private fun folderDrawable(): android.graphics.drawable.Drawable {
-        return android.graphics.drawable.GradientDrawable().apply {
+        // Dégradé doux assorti à la palette, coins arrondis sauf en
+        // Rétro Bureau où le carré fait partie de l'identité.
+        return android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(SymbianUi.BLUE_LIGHT, SymbianUi.BLUE_MID)
+        ).apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(SymbianUi.BLUE_MID)
+            setDither(true)
             setStroke(dp(2), SymbianUi.BLUE_LIGHT)
-            cornerRadius = dp(10).toFloat()
+            cornerRadius =
+                if (SymbianUi.style == SymbianUi.Style.WIN95) 0f
+                else dp(12).toFloat()
         }
     }
 

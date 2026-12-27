@@ -669,6 +669,7 @@ class NotificationsActivity : Activity() {
                 addView(ImageView(this@NotificationsActivity).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
                     scaleType = ImageView.ScaleType.FIT_CENTER
+                    SymbianUi.roundCorners(this, 7)
                 })
                 val texts = LinearLayout(this@NotificationsActivity).apply {
                     orientation = LinearLayout.VERTICAL

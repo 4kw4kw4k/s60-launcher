@@ -14,7 +14,7 @@ class Prefs(context: Context) {
     private val sp: SharedPreferences =
         context.applicationContext.getSharedPreferences("s60_launcher", Context.MODE_PRIVATE)
 
-    /** Langue de l'interface : "system", "fr" ou "en". */
+    /** Langue de l'interface : "system", "fr", "en" ou "ja". */
     var language: String
         get() = sp.getString("language", "system") ?: "system"
         set(v) = fr.brice.s60launcher.L.setPref(v)
@@ -22,6 +22,11 @@ class Prefs(context: Context) {
     var clock24: Boolean
         get() = sp.getBoolean("clock24", true)
         set(v) = sp.edit().putBoolean("clock24", v).apply()
+
+    /** Horloge analogique sur l'accueil ; digitale (historique) par défaut. */
+    var clockAnalog: Boolean
+        get() = sp.getBoolean("clockAnalog", false)
+        set(v) = sp.edit().putBoolean("clockAnalog", v).apply()
 
     var showDate: Boolean
         get() = sp.getBoolean("showDate", true)

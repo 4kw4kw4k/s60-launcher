@@ -6,10 +6,11 @@ import android.content.res.Configuration
 import java.util.Locale
 
 /**
- * Langue de l'interface : français ou anglais, choisie dans les
- * réglages ou suivant le système. Toutes les chaînes vivent dans
- * res/values (français) et res/values-en (anglais) ; [s] les lit
- * dans la locale choisie, sans redémarrage ni réinstallation.
+ * Langue de l'interface : français, anglais ou japonais, choisie
+ * dans les réglages ou suivant le système. Toutes les chaînes
+ * vivent dans res/values (français), res/values-en (anglais) et
+ * res/values-ja (japonais) ; [s] les lit dans la locale choisie,
+ * sans redémarrage ni réinstallation.
  */
 object L {
     private var appContext: Context? = null
@@ -20,7 +21,7 @@ object L {
         appContext = context.applicationContext
     }
 
-    /** Préférence brute : "system", "fr" ou "en". */
+    /** Préférence brute : "system", "fr", "en" ou "ja". */
     fun pref(): String {
         val ctx = appContext ?: return "system"
         return ctx.getSharedPreferences("s60_launcher", Context.MODE_PRIVATE)
@@ -35,12 +36,16 @@ object L {
         localizedFor = null
     }
 
-    /** Locale effective : choix explicite, sinon système (fr, sinon en). */
+    /** Locale effective : choix explicite, sinon système (fr/ja, sinon en). */
     fun locale(): Locale = when (pref()) {
         "fr" -> Locale.FRENCH
         "en" -> Locale.ENGLISH
-        else -> if (Locale.getDefault().language == "fr") Locale.FRENCH
-        else Locale.ENGLISH
+        "ja" -> Locale.JAPANESE
+        else -> when (Locale.getDefault().language) {
+            "fr" -> Locale.FRENCH
+            "ja" -> Locale.JAPANESE
+            else -> Locale.ENGLISH
+        }
     }
 
     fun isEnglish(): Boolean = locale().language == "en"
