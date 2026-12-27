@@ -8,8 +8,8 @@ drive the whole interface.
 ## Screenshots
 
 Screenshots by [u/tesla94__](https://www.reddit.com/user/tesla94__/) on
-[r/flipphones](https://www.reddit.com/r/flipphones/), running version 1.7.39
-on a SHARP SHF34 (Android 5.1.1). Thanks!
+[r/flipphones](https://www.reddit.com/r/flipphones/), running version 1.7.42
+on a KYOCERA KYY31 (Android 10). Thanks!
 
 <p>
   <img src="docs/screenshots/home.jpg" alt="Home screen" width="240">
@@ -105,11 +105,11 @@ Without Gradle, with JDK 17 + Android SDK 34 + kotlinc:
   are untested, soft key codes especially — feedback with your exact
   model and a photo of the key diagnostic (key **0** on the home
   screen) is very welcome.
-- On a Kyocera KYF42 the D-pad was reported inoperative: that phone can
-  turn the D-pad into a mouse pointer (long-press **F3** toggles it),
-  in which case no key events reach any app. The selection now follows
-  the pointer, and the key diagnostic tells the two cases apart, but
-  this is not yet confirmed fixed on real Kyocera hardware.
+- Kyocera: the D-pad was first reported inoperative on a KYF42 and is
+  now confirmed working; the exact cause is unknown (key normalization
+  and/or the firmware pointer mode, long-press **F3** toggles it). If it
+  ever stops, press **0** for the key diagnostic: `MOTION` events only
+  mean pointer mode, where no key events reach any app.
 - No T9 search in the app menu yet.
 - The network indicator shows the connection type (4G, 3G…), not signal
   strength. It needs the `READ_PHONE_STATE` permission; Settings >
