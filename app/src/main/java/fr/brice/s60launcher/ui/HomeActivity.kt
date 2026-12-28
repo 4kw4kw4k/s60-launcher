@@ -41,7 +41,7 @@ import java.util.Locale
  * Écran d'accueil façon Symbian S60 (N95/N70), entièrement pilotable au clavier physique.
  * Zones de focus : rangée de favoris (Active Standby) puis panneau musical.
  */
-class HomeActivity : Activity() {
+class HomeActivity : S60Activity() {
 
     private enum class Zone { NOTIFICATIONS, FAVORITES, TOGGLES, MUSIC }
 
@@ -86,12 +86,16 @@ class HomeActivity : Activity() {
     private val gaugeViews = mutableMapOf<GaugeKind, GaugeView>()
     private val gaugeLabels = mutableMapOf<GaugeKind, TextView>()
     private val gaugeItems = mutableMapOf<GaugeKind, LinearLayout>()
-    private lateinit var catMascot: CatMascotView
+    private lateinit var mascot: MascotView
     private lateinit var softBar: LinearLayout
     private lateinit var musicPanel: LinearLayout
     private lateinit var musicArt: ImageView
     private lateinit var musicTitle: TextView
     private lateinit var musicArtist: TextView
+    // Textes complets du panneau musique : le libellé affiché est
+    // ajusté/défilant selon le curseur, la source reste entière.
+    private var musicTitleFull = ""
+    private var musicArtistFull = ""
     private lateinit var musicProgress: ProgressBar
     private lateinit var musicTime: TextView
     private lateinit var leftSoftText: TextView
@@ -232,7 +236,7 @@ class HomeActivity : Activity() {
         super.onPause()
         handler.removeCallbacks(ticker)
         unregisterPhoneListener()
-        if (::catMascot.isInitialized) catMascot.stop()
+        if (::mascot.isInitialized) mascot.stop()
         // Torche ancienne génération : ne pas garder la caméra
         // ouverte quand l'accueil passe en arrière-plan.
         if (legacyTorchCamera != null) toggleTorchLegacy(true)
@@ -282,11 +286,13 @@ class HomeActivity : Activity() {
         // Barre d'état Symbian : indicateurs dessinés (pas de glyphes
         // Unicode, mal rendus par certaines polices Keitai) et bouton
         // Notifications toujours visible, accessible avec la flèche haut.
-        val statusBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // FrameLayout et non LinearLayout à espaces flexibles : les blocs
+        // gauche (signal/opérateur) et droite (batterie) n'ont pas la même
+        // largeur, deux espaces égaux décalaient donc Notif. du centre.
+        // Ici Notif. est centré sur la barre elle-même, voisins aux bords.
+        val statusBar = FrameLayout(this).apply {
             background = SymbianUi.barDrawable()
-            setPadding(dp(6), dp(5), dp(6), dp(5))
+            setPadding(dp(6), dp(3), dp(6), dp(3))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         signalView = SignalBarsView(this)
@@ -306,7 +312,7 @@ class HomeActivity : Activity() {
             minWidth = dp(32)
         }
         notifButton = SymbianUi.text(this, "Notif.", 12f, bold = true, gravity = Gravity.CENTER).apply {
-            setPadding(dp(7), dp(6), dp(7), dp(6))
+            setPadding(dp(7), dp(4), dp(7), dp(4))
             background = SymbianUi.panelDrawable(false)
             setOnClickListener {
                 zone = Zone.NOTIFICATIONS
@@ -316,14 +322,25 @@ class HomeActivity : Activity() {
         }
         batteryView = BatteryView(this)
         batteryText = SymbianUi.text(this, "", 12f, bold = true, gravity = Gravity.END)
-        statusBar.addView(signalView)
-        statusBar.addView(networkText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4) })
-        statusBar.addView(networkTypeText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(2) })
-        statusBar.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        statusBar.addView(notifButton)
-        statusBar.addView(Space(this), LinearLayout.LayoutParams(0, 1, 1f))
-        statusBar.addView(batteryView)
-        statusBar.addView(batteryText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4) })
+        val statusLeft = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL)
+        }
+        statusLeft.addView(signalView)
+        statusLeft.addView(networkText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4) })
+        statusLeft.addView(networkTypeText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(2) })
+        val statusRight = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL)
+        }
+        statusRight.addView(batteryView)
+        statusRight.addView(batteryText, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(4) })
+        statusBar.addView(statusLeft)
+        statusBar.addView(statusRight)
+        statusBar.addView(notifButton,
+            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         SymbianUi.applyBar(statusBar)
         SymbianUi.applyPanel(notifButton, false)
         column.addView(statusBar)
@@ -332,24 +349,24 @@ class HomeActivity : Activity() {
         val clockRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(2))
+            setPadding(dp(10), dp(5), dp(10), dp(1))
             // Plaque seulement si le fond est hétérogène (voir
             // SymbianUi.computeHomeContrast) ; marges constantes
             // pour ne pas déplacer l'heure quand elle apparaît.
             background = SymbianUi.homeScrimDrawable()
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(4)
+                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(3)
             }
         }
         val clockBlock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        clockText = SymbianUi.text(this, "--:--", 36f, SymbianUi.HOME_TEXT, bold = true).apply {
+        clockText = SymbianUi.text(this, "--:--", 32f, SymbianUi.HOME_TEXT, bold = true).apply {
             if (SymbianUi.style == SymbianUi.Style.WIN95) {
                 typeface = SymbianUi.pixelTypeface(this@HomeActivity)
                 paint.isAntiAlias = false
-                textSize = 40f
+                textSize = 36f
             }
         }
         applyHomeShadow(clockText)
@@ -357,10 +374,10 @@ class HomeActivity : Activity() {
         // dessous, météo à droite inchangée. La mascotte ne monte
         // jamais au-dessus des favoris, donc jamais sur le cadran.
         analogClock = AnalogClockView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96))
+            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80))
             visibility = View.GONE
         }
-        dateText = SymbianUi.text(this, "", 14f, SymbianUi.HOME_TEXT_DIM)
+        dateText = SymbianUi.text(this, "", 13f, SymbianUi.HOME_TEXT_DIM)
         applyHomeShadow(dateText)
         clockBlock.addView(clockText)
         clockBlock.addView(analogClock)
@@ -372,11 +389,11 @@ class HomeActivity : Activity() {
             gravity = Gravity.END
             layoutParams = LinearLayout.LayoutParams(-2, -2)
         }
-        weatherTempText = SymbianUi.text(this, "", 28f, SymbianUi.HOME_TEXT, bold = true, gravity = Gravity.END).apply {
+        weatherTempText = SymbianUi.text(this, "", 25f, SymbianUi.HOME_TEXT, bold = true, gravity = Gravity.END).apply {
             if (SymbianUi.style == SymbianUi.Style.WIN95) {
                 typeface = SymbianUi.pixelTypeface(this@HomeActivity)
                 paint.isAntiAlias = false
-                textSize = 32f
+                textSize = 29f
             }
         }
         applyHomeShadow(weatherTempText)
@@ -393,10 +410,10 @@ class HomeActivity : Activity() {
         favoritesRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(6), dp(4), dp(6))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             background = SymbianUi.homeScrimDrawable()
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(4)
+                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(3)
             }
         }
         column.addView(favoritesRow)
@@ -406,7 +423,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.panelDrawable(false)
-            setPadding(dp(4), dp(5), dp(4), dp(5))
+            setPadding(dp(4), dp(3), dp(4), dp(3))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(2)
             }
@@ -423,7 +440,7 @@ class HomeActivity : Activity() {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
             val gauge = GaugeView(this, kind).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             }
             val label = SymbianUi.text(this, name, 10f, bold = true, gravity = Gravity.CENTER).apply {
                 maxLines = 1
@@ -445,49 +462,49 @@ class HomeActivity : Activity() {
         togglesRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(5)
+                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(2)
             }
         }
         column.addView(togglesRow)
 
         column.addView(Space(this), LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // Panneau musical
+        // Panneau musical, resserré à la demande de Brice (v1.7.48,
+        // version inchangée) : pochette et textes réduits d'un cran,
+        // hauteur toujours libre pour ne rien rogner à grande police.
         musicPanel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(7), dp(3), dp(7), dp(3))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                leftMargin = dp(6); rightMargin = dp(6); bottomMargin = dp(6)
+                leftMargin = dp(6); rightMargin = dp(6); bottomMargin = dp(3)
             }
             setOnClickListener { onMusicActivate() }
         }
         musicArt = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
             scaleType = ImageView.ScaleType.CENTER_CROP
             setBackgroundColor(SymbianUi.BLUE)
-            SymbianUi.roundCorners(this, 10)
+            SymbianUi.roundCorners(this, 8)
         }
         val musicTexts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) }
         }
-        musicTitle = SymbianUi.text(this, "", 15f, bold = true).apply {
+        musicTitle = SymbianUi.text(this, "", 13f, bold = true).apply {
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        musicArtist = SymbianUi.text(this, "", 12f, SymbianUi.TEXT_DIM).apply {
+        musicArtist = SymbianUi.text(this, "", 11f, SymbianUi.TEXT_DIM).apply {
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         musicProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progressDrawable = SymbianUi.progressDrawable()
-            layoutParams = LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(5) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(3)).apply { topMargin = dp(3) }
         }
-        musicTime = SymbianUi.text(this, "", 11f, SymbianUi.TEXT_DIM)
+        musicTime = SymbianUi.text(this, "", 10f, SymbianUi.TEXT_DIM)
         musicTexts.addView(musicTitle)
         musicTexts.addView(musicArtist)
         musicTexts.addView(musicProgress)
@@ -502,15 +519,15 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(5), dp(8), dp(5))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        leftSoftText = SymbianUi.text(this, L.s(R.string.app_label), 14f, bold = true)
+        leftSoftText = SymbianUi.text(this, L.s(R.string.app_label), 13f, bold = true)
         centerHintText = SymbianUi.text(this, "OK", 11f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        rightSoftText = SymbianUi.text(this, "Contacts", 14f, bold = true, gravity = Gravity.END)
+        rightSoftText = SymbianUi.text(this, "Contacts", 13f, bold = true, gravity = Gravity.END)
         leftSoftText.setOnClickListener { ActionExecutor.execute(this, prefs.leftAction) }
         rightSoftText.setOnClickListener { ActionExecutor.execute(this, prefs.rightAction) }
         softBar.addView(leftSoftText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -519,12 +536,12 @@ class HomeActivity : Activity() {
         SymbianUi.applyBar(softBar)
         column.addView(softBar)
 
-        // Mascotte chat (sprites fournis par Brice) : superposition
-        // transparente, aucun focus ni touche captés.
-        catMascot = CatMascotView(this).apply {
+        // Mascotte chat ou chien (sprites fournis par Brice) :
+        // superposition transparente, aucun focus ni touche captés.
+        mascot = MascotView(this).apply {
             layoutParams = FrameLayout.LayoutParams(-1, -1)
         }
-        root.addView(catMascot)
+        root.addView(mascot)
 
 
         setContentView(root)
@@ -555,8 +572,8 @@ class HomeActivity : Activity() {
             gaugesRow.layoutParams = lp
         }
         (togglesRow.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.topMargin = dp(5)
-            lp.bottomMargin = if (aboveMusic) dp(6) else 0
+            lp.topMargin = dp(3)
+            lp.bottomMargin = if (aboveMusic) dp(4) else 0
             togglesRow.layoutParams = lp
         }
     }
@@ -566,12 +583,13 @@ class HomeActivity : Activity() {
         dateText.visibility = if (prefs.showDate) View.VISIBLE else View.GONE
         musicPanel.visibility = if (prefs.showMusic) View.VISIBLE else View.GONE
         placeHomeBlock()
-        catMascot.visibility = if (prefs.showMascot) View.VISIBLE else View.GONE
-        if (prefs.showMascot) catMascot.start() else catMascot.stop()
-        // Zone libre du chat : l'espace vide central, jamais sur le
+        mascot.kind = prefs.mascotKind
+        mascot.visibility = if (prefs.showMascot) View.VISIBLE else View.GONE
+        if (prefs.showMascot) mascot.start() else mascot.stop()
+        // Zone libre de la mascotte : l'espace vide central, jamais sur le
         // lecteur de musique ni sur la rangée de raccourcis, quelle
         // que soit la position choisie pour celle-ci.
-        catMascot.post {
+        mascot.post {
             val top: Int
             val bottom: Int
             if (prefs.togglesAboveMusic) {
@@ -593,7 +611,7 @@ class HomeActivity : Activity() {
                 bottom = if (prefs.showMusic && musicPanel.top > top) musicPanel.top
                     else softBar.top
             }
-            catMascot.setFreeZone(top, bottom)
+            mascot.setFreeZone(top, bottom)
         }
         gaugesRow.visibility = if (prefs.showGauges) View.VISIBLE else View.GONE
         if (currentToggleIds != prefs.toggleShortcuts()) rebuildToggles()
@@ -642,13 +660,13 @@ class HomeActivity : Activity() {
         ) return
         lastFavoritesSignature = signature
         favoritesRow.removeAllViews()
-        val iconDp = when (prefs.iconSize) { 0 -> 32; 2 -> 48; else -> 40 }
+        val iconDp = when (prefs.iconSize) { 0 -> 30; 2 -> 44; else -> 37 }
         val labelSp = when (prefs.textSize) { 0 -> 10f; 2 -> 13f; else -> 11f }
         favorites.forEachIndexed { index, entry ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(2), dp(4), dp(2), dp(4))
+                setPadding(dp(2), dp(3), dp(2), dp(3))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 setOnClickListener {
                     zone = Zone.FAVORITES
@@ -664,7 +682,7 @@ class HomeActivity : Activity() {
                 setImageDrawable(repo.iconFor(entry))
             }
             val iconWrap = FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(iconDp + 8), dp(iconDp + 4))
+                layoutParams = LinearLayout.LayoutParams(dp(iconDp + 6), dp(iconDp + 2))
                 addView(icon, FrameLayout.LayoutParams(dp(iconDp), dp(iconDp)).apply {
                     gravity = Gravity.CENTER
                 })
@@ -747,18 +765,20 @@ class HomeActivity : Activity() {
                 if (count >= 5) 10f else 11f,
                 bold = true, gravity = Gravity.CENTER
             ).apply {
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+                maxLines = 2
             }
+            // Boutons de contrôle resserrés (v1.7.48, version
+            // inchangée) : interrupteur plus bas, libellé inchangé
+            // pour rester lisible et entier.
             val slider = View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
-                    dp(if (count >= 5) 48 else 68), dp(26)
-                ).apply { topMargin = dp(4) }
+                    dp(if (count >= 5) 40 else 52), dp(18)
+                ).apply { topMargin = dp(2) }
             }
             val button = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(2), dp(6), dp(2), dp(6))
+                setPadding(dp(2), dp(2), dp(2), dp(2))
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                     leftMargin = dp(2); rightMargin = dp(2)
                 }
@@ -867,7 +887,15 @@ class HomeActivity : Activity() {
             } else {
                 name + "\n" + if (toggleState(id)) "ON" else "OFF"
             }
-            if (label.text != text) label.text = text
+            // Jamais de « Wi-Fi... » : police réduite mesurée pour
+            // tenir entier, défilement sous le curseur si besoin.
+            val count = currentToggleIds.size.coerceAtLeast(1)
+            val metrics = resources.displayMetrics
+            val cellDp = (metrics.widthPixels / metrics.density).toInt() / count - 8
+            SymbianUi.singleLineLabel(
+                label, text, cellDp,
+                selected = zone == Zone.TOGGLES && i == toggleIndex
+            )
         }
         val sliderVisibility = if (sliderStyle) View.VISIBLE else View.GONE
         toggleSliders.forEach {
@@ -1533,6 +1561,25 @@ class HomeActivity : Activity() {
         }
     }
 
+    /** Titre/artiste musique ajustés, titre défilant zone sélectionnée. */
+    private fun applyMusicLabels() {
+        if (!::musicTitle.isInitialized) return
+        val metrics = resources.displayMetrics
+        // Marges du panneau (12) + paddings (14) + pochette (36)
+        // + écart textes (6) : le titre gagne la place libérée.
+        val widthDp = (metrics.widthPixels / metrics.density).toInt() - 68
+        SymbianUi.singleLineLabel(
+            musicTitle, musicTitleFull, widthDp,
+            selected = zone == Zone.MUSIC,
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        )
+        SymbianUi.singleLineLabel(
+            musicArtist, musicArtistFull, widthDp,
+            selected = false,
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        )
+    }
+
     private fun refreshMusic() {
         currentMusic = music.refresh()
         val info = currentMusic
@@ -1541,8 +1588,9 @@ class HomeActivity : Activity() {
                 if (lastMusicKey != "no-access") {
                     lastMusicKey = "no-access"
                     musicArt.setImageDrawable(null)
-                    musicTitle.text = L.s(R.string.s_musique)
-                    musicArtist.text = L.s(R.string.s_ok_autoriser_l_acces_aux_notifications)
+                    musicTitleFull = L.s(R.string.s_musique)
+                    musicArtistFull = L.s(R.string.s_ok_autoriser_l_acces_aux_notifications)
+                    applyMusicLabels()
                     musicProgress.visibility = View.GONE
                     musicTime.text = ""
                 }
@@ -1551,8 +1599,9 @@ class HomeActivity : Activity() {
                 if (lastMusicKey != "no-music") {
                     lastMusicKey = "no-music"
                     musicArt.setImageDrawable(null)
-                    musicTitle.text = L.s(R.string.s_aucune_lecture_en_cours)
-                    musicArtist.text = L.s(R.string.s_lancez_spotify_youtube_music_vlc)
+                    musicTitleFull = L.s(R.string.s_aucune_lecture_en_cours)
+                    musicArtistFull = L.s(R.string.s_lancez_spotify_youtube_music_vlc)
+                    applyMusicLabels()
                     musicProgress.visibility = View.GONE
                     musicTime.text = ""
                 }
@@ -1563,10 +1612,11 @@ class HomeActivity : Activity() {
                     lastMusicKey = key
                     if (info.art != null) musicArt.setImageBitmap(info.art)
                     else musicArt.setImageDrawable(null)
-                    musicTitle.text =
+                    musicTitleFull =
                         (if (info.playing) L.s(R.string.s_lecture) else L.s(R.string.s_pause)) + info.title
-                    musicArtist.text = listOf(info.artist, info.album)
+                    musicArtistFull = listOf(info.artist, info.album)
                         .filter { it.isNotEmpty() }.joinToString(" — ")
+                    applyMusicLabels()
                 }
                 val timeText = if (info.durationMs > 0) {
                     if (musicProgress.visibility != View.VISIBLE) {
@@ -1613,6 +1663,8 @@ class HomeActivity : Activity() {
             }
             SymbianUi.highlightRow(item, selected, SymbianUi.HOME_TEXT)
         }
+        // Libellés interrupteurs ajustés/défilants selon le curseur.
+        if (toggleLabels.isNotEmpty()) refreshToggles()
         toggleViews.forEachIndexed { i, view ->
             val on = toggleState(currentToggleIds.getOrNull(i) ?: "")
             val selected = zone == Zone.TOGGLES && i == toggleIndex
@@ -1652,6 +1704,7 @@ class HomeActivity : Activity() {
             }
             view.alpha = if (on || selected) 1f else 0.8f
         }
+        applyMusicLabels()
         val musicSig = if (zone == Zone.MUSIC) 1 else 0
         if (musicPanel.tag != musicSig) {
             musicPanel.tag = musicSig
@@ -1744,7 +1797,7 @@ class HomeActivity : Activity() {
         Keys.record(event)
         Keys.canonical(event)?.let { return dispatchKeyEvent(it) }
         if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
-        if (::catMascot.isInitialized && prefs.showMascot) catMascot.onNavigate()
+        if (::mascot.isInitialized && prefs.showMascot) mascot.onNavigate()
         // Touche maintenue : ne pas relancer l'action en rafale
         // (touches programmables, Menu, Appel, chiffres, média).
         // Les flèches et le volume gardent leur répétition.

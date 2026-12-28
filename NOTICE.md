@@ -10,9 +10,10 @@
 - **Données météo : Open-Meteo** (https://open-meteo.com) — données sous
   licence **Creative Commons Attribution 4.0 International (CC BY 4.0)**
   (https://creativecommons.org/licenses/by/4.0/).
-- **Sprites de la mascotte chat** (`app/src/main/assets/cat_atlas.png`,
-  animations Walk/Run/Jump/Idle/Slide) : fournis par Brice pour ce
-  projet.
+- **Sprites des mascottes chat et chien**
+  (`app/src/main/assets/cat_atlas.png` et `dog_atlas.png`, animations
+  Walk/Run/Jump/Idle/Slide) : fournis par Brice pour ce projet ; publication
+  autorisée par Brice le 28 décembre 2026.
 - **Racine de certification ISRG Root X1**
   (`app/src/main/assets/isrg_root_x1.pem`) : certificat public de
   l'Internet Security Research Group, embarqué pour que la météo

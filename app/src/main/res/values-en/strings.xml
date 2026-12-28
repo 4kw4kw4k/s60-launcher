@@ -6,7 +6,7 @@
     <string name="help_text">"Home\n• Left/right arrows: favorites\n• Down arrow: music panel, then left/right = previous/next track, OK = play/pause\n• Soft keys (or F1/F2): configured actions\n• Menu key: Apps\n• 1 to 5: launch a favorite\n\nApps\n• Arrows: navigate, OK: open\n• Long-press OK or Menu key: options (favorites, folders, order, icon)\n• 1 to 9: launch directly\n• Back: previous screen"</string>
     <string name="language_system">"System"</string>
     <string name="language_title">"Language"</string>
-    <string name="licenses_text">"Technologies used\n\n• Kotlin and its standard library\n  Copyright JetBrains s.r.o. and Kotlin contributors\n  Apache 2.0 license\n  https://www.apache.org/licenses/LICENSE-2.0\n\n• Android SDK and Android APIs\n  Copyright The Android Open Source Project\n  Apache 2.0 license (unless stated otherwise)\n\n• Weather data: Open-Meteo\n  https://open-meteo.com\n  Data under Creative Commons Attribution 4.0\n  International (CC BY 4.0)\n  https://creativecommons.org/licenses/by/4.0/\n\n• Cat mascot sprites (walk, run, jump, idle,\n  slide): provided by Brice for this project.\n\n• Embedded pixel font: an original creation for\n  S60 Launcher, freely reusable with the project.\n\n• No third-party library is embedded in the\n  app: no AndroidX, no WebView, only classic\n  Android views.\n\n• Icon packs installed by the user remain the\n  property of their respective authors, under\n  their own licenses.\n\n• S60 Launcher itself is published under the\n  MIT license (Copyright © 2026 Brice).\n\n• Any brand names mentioned belong to their\n  owners. S60 Launcher is an independent project,\n  not affiliated with Nokia, Microsoft, Apple\n  or Google."</string>
+    <string name="licenses_text">"Technologies used\n\n• Kotlin and its standard library\n  Copyright JetBrains s.r.o. and Kotlin contributors\n  Apache 2.0 license\n  https://www.apache.org/licenses/LICENSE-2.0\n\n• Android SDK and Android APIs\n  Copyright The Android Open Source Project\n  Apache 2.0 license (unless stated otherwise)\n\n• Weather data: Open-Meteo\n  https://open-meteo.com\n  Data under Creative Commons Attribution 4.0\n  International (CC BY 4.0)\n  https://creativecommons.org/licenses/by/4.0/\n\n• Cat and dog mascot sprites (walk, run, jump, idle,\n  slide): provided by Brice for this project.\n\n• Embedded pixel font: an original creation for\n  S60 Launcher, freely reusable with the project.\n\n• No third-party library is embedded in the\n  app: no AndroidX, no WebView, only classic\n  Android views.\n\n• Icon packs installed by the user remain the\n  property of their respective authors, under\n  their own licenses.\n\n• S60 Launcher itself is published under the\n  MIT license (Copyright © 2026 Brice).\n\n• Any brand names mentioned belong to their\n  owners. S60 Launcher is an independent project,\n  not affiliated with Nokia, Microsoft, Apple\n  or Google."</string>
     <string name="media_listener_label">"S60 Launcher — music and notifications"</string>
     <string name="notifications_label">"Notifications"</string>
     <string name="s_24_h">"24h"</string>
@@ -201,7 +201,6 @@
     <string name="s_luminosite_du_launcher_seul_l_ecriture_d">"Launcher-only brightness: writing the setting "</string>
     <string name="s_luminosite_du_launcher_seul_reglage_syst">"Launcher-only brightness: system setting not allowed"</string>
     <string name="s_ma_position">"My location"</string>
-    <string name="s_mascotte_chat">"Cat mascot"</string>
     <string name="s_masques">"Hidden"</string>
     <string name="s_meteo">"Weather"</string>
     <string name="s_meteo_2">"Weather: %1$s"</string>
@@ -348,4 +347,8 @@
     <string name="clock_style_title">"Clock"</string>
     <string name="clock_digital">"Digital"</string>
     <string name="clock_analog">"Analog"</string>
+    <string name="mascot_title">"Mascot"</string>
+    <string name="mascot_cat">"Cat"</string>
+    <string name="mascot_dog">"Dog"</string>
+    <string name="mascot_none">"None"</string>
 </resources>

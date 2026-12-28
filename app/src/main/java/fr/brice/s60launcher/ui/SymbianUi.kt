@@ -109,6 +109,10 @@ object SymbianUi {
     // de redémarrer le défilement (marquee) à chaque touche quand
     // ni le nom, ni la largeur, ni la sélection n'ont changé.
     private val appLabelState = java.util.WeakHashMap<TextView, String>()
+    // Taille de texte d'origine par libellé ajusté : la réduction
+    // mesurée (mot long, bouton étroit) repart toujours de cette
+    // base, jamais de la taille déjà réduite au passage précédent.
+    private val labelBaseSize = java.util.WeakHashMap<TextView, Float>()
 
     /** Vraie police pixel 5x7 embarquée (assets/pixel.ttf). */
     fun pixelTypeface(context: Context): Typeface {
@@ -757,33 +761,77 @@ object SymbianUi {
      * Libellé d'application (grille, dossiers, favoris), seul point
      * de logique pour les trois surfaces.
      *
-     * Au repos : jamais de débordement ni de « ... ». Deux lignes
-     * maximum, retour à la ligne aux mots entiers ; si le nom ne
-     * tient toujours pas, il est tronqué proprement, abrégé avec un
-     * point final, mesuré à la largeur réelle de la cellule.
+     * Au repos, noms d'applications : une seule ligne, rognée avec
+     * « ... » si le nom ne tient pas, mesurée à la largeur réelle
+     * de la cellule. Pas de deux lignes : le passage deux lignes
+     * vers défilement donnait l'impression que l'icône chute.
+     * Seul le corps de notification demande [maxLines] = 2.
      *
      * Sous le curseur D-pad ([selected]) : si le nom complet ne
-     * tient pas en deux lignes, il défile en marquee sur une ligne
+     * tient pas, il défile en marquee sur la même ligne, hauteur
+     * et icône immobiles ;
      * (vitesse et délai de départ standards Android, lisibles sur
      * petit écran) ; il revient au tronqué dès que le curseur part.
      * Aucune animation hors sélection : un seul libellé défile à la
      * fois, et seulement celui sous le curseur.
      */
-    fun appLabel(label: TextView, name: String, widthDp: Int, selected: Boolean = false) {
-        val state = "$name|${widthDp}|$selected|${label.paint.textSize}|$style"
+    private fun baseSize(label: TextView): Float =
+        labelBaseSize.getOrPut(label) { label.paint.textSize }
+
+    private fun setSizePx(label: TextView, px: Float) {
+        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+    }
+
+    /**
+     * Réduit la police juste assez pour que le mot le plus long
+     * tienne dans [widthPx] (plancher 72 % de la base, lisible).
+     * Sans cela Android casse un mot long en plein milieu
+     * (« Notification / s » sur les captures KYY31).
+     */
+    private fun fitLongestWord(label: TextView, text: String, widthPx: Int) {
+        val base = baseSize(label)
+        setSizePx(label, base)
+        val longest = text.split(Regex("\\s+")).maxOfOrNull {
+            label.paint.measureText(it)
+        } ?: 0f
+        if (longest > widthPx && longest > 0f) {
+            val scale = (widthPx / longest).coerceAtLeast(0.72f)
+            setSizePx(label, base * scale)
+        }
+    }
+
+    fun appLabel(
+        label: TextView,
+        name: String,
+        widthDp: Int,
+        selected: Boolean = false,
+        gravity: Int = Gravity.CENTER,
+        // Nom d'application long rogné avec « ... » au repos
+        // (demande du 28 décembre) ; le corps de notification
+        // garde l'abréviation propre avec un seul point.
+        trimSuffix: String = "...",
+        maxLines: Int = 1
+    ) {
+        val state = "A|$name|${widthDp}|$selected|${baseSize(label)}|$style|$gravity|$trimSuffix|$maxLines"
         if (appLabelState[label] == state) return
         appLabelState[label] = state
         // Marge de mesure : les paddings de cellule et le liseré de
         // sélection mangent quelques dp, le texte mesuré doit tenir
         // dans ce qui reste, pas dans la cellule théorique.
         val widthPx = dp(label.context, (widthDp - 4).coerceAtLeast(24))
-        // Hauteur réservée de deux lignes dans les deux états, pour
-        // que la cellule ne saute pas quand le marquee démarre.
+        // Hauteur réservée identique au repos et en défilement,
+        // pour que ni la cellule ni l'icône ne bougent.
+        setSizePx(label, baseSize(label))
         val fm = label.paint.fontMetrics
         label.minHeight =
-            ((fm.descent - fm.ascent) * 1.3f * 2).toInt() +
+            ((fm.descent - fm.ascent) * 1.3f * maxLines).toInt() +
                 label.paddingTop + label.paddingBottom
-        if (selected && lineCount(name, label.paint, widthPx) > 2) {
+        if (maxLines > 1) fitLongestWord(label, name, widthPx)
+        // Défilement dès que le nom serait rogné au repos, y compris
+        // un mot unique plus large que la cellule malgré la police
+        // réduite : tout nom affiché avec le suffixe défile sous le
+        // curseur, en entier.
+        if (selected && !fitsLines(name, label.paint, widthPx, maxLines)) {
             label.setSingleLine(true)
             label.ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
             label.marqueeRepeatLimit = -1
@@ -797,11 +845,11 @@ object SymbianUi {
         } else {
             label.isSelected = false
             label.isHorizontalFadingEdgeEnabled = false
-            label.setSingleLine(false)
-            label.maxLines = 2
+            label.setSingleLine(maxLines == 1)
+            label.maxLines = maxLines
             label.ellipsize = null
-            label.gravity = Gravity.CENTER
-            label.text = abbreviateToFit(name, label.paint, widthPx)
+            label.gravity = gravity
+            label.text = abbreviateToFit(name, label.paint, widthPx, trimSuffix, maxLines)
         }
     }
 
@@ -814,19 +862,115 @@ object SymbianUi {
         android.text.Layout.Alignment.ALIGN_CENTER, 1f, 0f, false
     ).lineCount
 
-    private fun abbreviateToFit(name: String, paint: android.text.TextPaint, widthPx: Int): String {
-        if (lineCount(name, paint, widthPx) <= 2) return name
+    private fun fitsLines(
+        text: String, paint: android.text.TextPaint, widthPx: Int, maxLines: Int
+    ): Boolean =
+        if (maxLines == 1) paint.measureText(text) <= widthPx
+        else lineCount(text, paint, widthPx) <= maxLines &&
+            text.split(Regex("\\s+")).all { paint.measureText(it) <= widthPx }
+
+    private fun abbreviateToFit(
+        name: String,
+        paint: android.text.TextPaint,
+        widthPx: Int,
+        suffix: String,
+        maxLines: Int
+    ): String {
+        if (fitsLines(name, paint, widthPx, maxLines)) return name
         var low = 1
         var high = name.length
         while (low < high) {
             val mid = (low + high + 1) / 2
-            if (lineCount(name.take(mid).trimEnd() + ".", paint, widthPx) <= 2) {
+            if (fitsLines(name.take(mid).trimEnd() + suffix, paint, widthPx, maxLines)) {
                 low = mid
             } else {
                 high = mid - 1
             }
         }
-        return name.take(low).trimEnd().trimEnd(',', ';', '-') + "."
+        return name.take(low).trimEnd().trimEnd(',', ';', '-') + suffix
+    }
+
+    /**
+     * Libellé une ligne (interrupteurs accueil, titre musique,
+     * titre de notification), même règle que [appLabel] : jamais
+     * de « ... ». Police réduite mesurée jusqu'à 70 % pour tenir
+     * entier (grande police système comprise) ; au-delà, défilement
+     * sous le curseur, sinon abréviation propre avec point.
+     * Une éventuelle seconde ligne (« ON »/« OFF ») est conservée.
+     */
+    fun singleLineLabel(
+        label: TextView,
+        text: String,
+        widthDp: Int,
+        selected: Boolean = false,
+        gravity: Int = Gravity.CENTER
+    ) {
+        val state = "S|$text|${widthDp}|$selected|${baseSize(label)}|$style|$gravity"
+        if (appLabelState[label] == state) return
+        appLabelState[label] = state
+        val widthPx = dp(label.context, (widthDp - 4).coerceAtLeast(24))
+        val base = baseSize(label)
+        setSizePx(label, base)
+        val fm = label.paint.fontMetrics
+        val lines = text.split("\n")
+        label.minHeight =
+            ((fm.descent - fm.ascent) * 1.3f * lines.size).toInt() +
+                label.paddingTop + label.paddingBottom
+        val main = lines.first()
+        val rest = lines.drop(1)
+        val measured = label.paint.measureText(main)
+        when {
+            measured <= widthPx -> {
+                label.setSingleLine(false)
+                label.isSelected = false
+                label.isHorizontalFadingEdgeEnabled = false
+                label.ellipsize = null
+                label.maxLines = lines.size
+                label.gravity = gravity
+                label.text = text
+            }
+            widthPx / measured >= 0.70f -> {
+                setSizePx(label, base * (widthPx / measured))
+                label.setSingleLine(false)
+                label.isSelected = false
+                label.isHorizontalFadingEdgeEnabled = false
+                label.ellipsize = null
+                label.maxLines = lines.size
+                label.gravity = gravity
+                label.text = text
+            }
+            selected && rest.isEmpty() -> {
+                setSizePx(label, base * 0.85f)
+                label.setSingleLine(true)
+                label.ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+                label.marqueeRepeatLimit = -1
+                label.isHorizontalFadingEdgeEnabled = true
+                label.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                label.text = main
+                label.isSelected = true
+            }
+            else -> {
+                setSizePx(label, base * 0.70f)
+                label.setSingleLine(false)
+                label.isSelected = false
+                label.isHorizontalFadingEdgeEnabled = false
+                label.ellipsize = null
+                label.maxLines = lines.size
+                label.gravity = gravity
+                var low = 1
+                var high = main.length
+                while (low < high) {
+                    val mid = (low + high + 1) / 2
+                    if (label.paint.measureText(main.take(mid).trimEnd() + ".") <= widthPx) {
+                        low = mid
+                    } else {
+                        high = mid - 1
+                    }
+                }
+                val short = main.take(low).trimEnd().trimEnd(',', ';', '-') + "."
+                label.text = (listOf(short) + rest).joinToString("\n")
+            }
+        }
     }
 
     fun dp(context: Context, value: Int): Int =

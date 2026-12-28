@@ -36,6 +36,20 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("showMascot", true)
         set(v) = sp.edit().putBoolean("showMascot", v).apply()
 
+    /**
+     * Mascotte de l'accueil : "cat" (défaut historique), "dog" ou
+     * "none". Sans clé dédiée, on hérite de l'ancien réglage booléen
+     * showMascot : chat si activé, aucune si désactivé.
+     */
+    var mascotKind: String
+        get() = sp.getString("mascotKind", null)
+            ?: if (showMascot) MASCOT_CAT else MASCOT_NONE
+        set(v) {
+            val kind = if (v in MASCOT_KINDS) v else MASCOT_CAT
+            sp.edit().putString("mascotKind", kind)
+                .putBoolean("showMascot", kind != MASCOT_NONE).apply()
+        }
+
     var showMusic: Boolean
         get() = sp.getBoolean("showMusic", true)
         set(v) = sp.edit().putBoolean("showMusic", v).apply()
@@ -475,6 +489,11 @@ class Prefs(context: Context) {
         const val ACTION_MESSAGES = "messages"
         const val ACTION_CAMERA = "camera"
         const val ACTION_MUSIC = "music"
+        const val MASCOT_CAT = "cat"
+        const val MASCOT_DOG = "dog"
+        const val MASCOT_NONE = "none"
+        val MASCOT_KINDS = listOf(MASCOT_CAT, MASCOT_DOG, MASCOT_NONE)
+
         const val ACTION_NOTIFICATIONS = "notifications"
         const val ACTION_APP_PREFIX = "app:"
 

@@ -25,7 +25,7 @@ import fr.brice.s60launcher.music.MusicController
 import fr.brice.s60launcher.prefs.Prefs
 
 /** Réglages du launcher, entièrement navigables aux flèches et à la touche OK. */
-class SettingsActivity : Activity() {
+class SettingsActivity : S60Activity() {
 
     private data class Item(val title: String, val value: String, val action: () -> Unit)
 
@@ -228,9 +228,7 @@ class SettingsActivity : Activity() {
             Item(L.s(R.string.s_afficher_la_date), yesNo(prefs.showDate)) {
                 prefs.showDate = !prefs.showDate; rebuildItems()
             },
-            Item(L.s(R.string.s_mascotte_chat), yesNo(prefs.showMascot)) {
-                prefs.showMascot = !prefs.showMascot; rebuildItems()
-            },
+            Item(L.s(R.string.mascot_title), mascotLabel()) { chooseMascot() },
             Item(L.s(R.string.s_afficher_la_musique), yesNo(prefs.showMusic)) {
                 prefs.showMusic = !prefs.showMusic; rebuildItems()
             },
@@ -449,6 +447,29 @@ class SettingsActivity : Activity() {
             .setTitle(L.s(R.string.clock_style_title))
             .setSingleChoiceItems(labels, if (prefs.clockAnalog) 1 else 0) { dialog, which ->
                 prefs.clockAnalog = which == 1
+                dialog.dismiss()
+                rebuildItems()
+            }
+            .show()
+    }
+
+    private fun mascotLabel(): String = when (prefs.mascotKind) {
+        Prefs.MASCOT_DOG -> L.s(R.string.mascot_dog)
+        Prefs.MASCOT_NONE -> L.s(R.string.mascot_none)
+        else -> L.s(R.string.mascot_cat)
+    }
+
+    /** Mascotte chat, chien ou aucune, effet au retour accueil. */
+    private fun chooseMascot() {
+        val labels = arrayOf(
+            L.s(R.string.mascot_cat), L.s(R.string.mascot_dog),
+            L.s(R.string.mascot_none)
+        )
+        val current = Prefs.MASCOT_KINDS.indexOf(prefs.mascotKind).coerceAtLeast(0)
+        SymbianUi.alert(this)
+            .setTitle(L.s(R.string.mascot_title))
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                prefs.mascotKind = Prefs.MASCOT_KINDS[which]
                 dialog.dismiss()
                 rebuildItems()
             }

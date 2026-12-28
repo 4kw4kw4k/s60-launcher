@@ -24,7 +24,7 @@ import fr.brice.s60launcher.prefs.Prefs
  * - mode "favorites" : cocher jusqu'à 5 favoris pour l'accueil ;
  * - mode "softkey_left" / "softkey_right" : choisir l'application d'une touche programmable.
  */
-class AppPickerActivity : Activity() {
+class AppPickerActivity : S60Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var repo: AppRepository

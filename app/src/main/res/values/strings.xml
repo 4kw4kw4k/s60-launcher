@@ -6,7 +6,7 @@
     <string name="help_text">"Accueil\n• Flèches gauche/droite : favoris\n• Flèche bas : panneau musical, puis gauche/droite = piste précédente/suivante, OK = lecture/pause\n• Touches programmables (ou F1/F2) : actions configurées\n• Touche Menu : App\n• 1 à 5 : lancer un favori\n\nApp\n• Flèches : naviguer, OK : ouvrir\n• OK maintenu ou touche Menu : options (favoris, dossiers, ordre, icône)\n• 1 à 9 : lancer directement\n• Retour : écran précédent"</string>
     <string name="language_system">"Système"</string>
     <string name="language_title">"Langue"</string>
-    <string name="licenses_text">"Technologies utilisées\n\n• Kotlin et sa bibliothèque standard\n  Copyright JetBrains s.r.o. et contributeurs Kotlin\n  Licence Apache 2.0\n  https://www.apache.org/licenses/LICENSE-2.0\n\n• Android SDK et API Android\n  Copyright The Android Open Source Project\n  Licence Apache 2.0 (sauf mention contraire)\n\n• Données météo : Open-Meteo\n  https://open-meteo.com\n  Données sous licence Creative Commons Attribution 4.0\n  International (CC BY 4.0)\n  https://creativecommons.org/licenses/by/4.0/\n\n• Sprites de la mascotte chat (marche, course,\n  saut, repos, glissade) : fournis par Brice\n  pour ce projet.\n\n• Police pixel embarquée : création originale pour\n  S60 Launcher, librement réutilisable avec le projet.\n\n• Aucune bibliothèque tierce n'est embarquée dans\n  l'application : pas d'AndroidX, pas de WebView,\n  uniquement les vues Android classiques.\n\n• Les packs d'icônes installés par l'utilisateur\n  restent la propriété de leurs auteurs respectifs\n  et sous leurs propres licences.\n\n• S60 Launcher lui-même est publié sous licence MIT\n  (Copyright © 2026 Brice).\n\n• Les noms de marques éventuellement cités appartiennent\n  à leurs propriétaires. S60 Launcher est un projet\n  indépendant, sans affiliation avec Nokia, Microsoft,\n  Apple ou Google."</string>
+    <string name="licenses_text">"Technologies utilisées\n\n• Kotlin et sa bibliothèque standard\n  Copyright JetBrains s.r.o. et contributeurs Kotlin\n  Licence Apache 2.0\n  https://www.apache.org/licenses/LICENSE-2.0\n\n• Android SDK et API Android\n  Copyright The Android Open Source Project\n  Licence Apache 2.0 (sauf mention contraire)\n\n• Données météo : Open-Meteo\n  https://open-meteo.com\n  Données sous licence Creative Commons Attribution 4.0\n  International (CC BY 4.0)\n  https://creativecommons.org/licenses/by/4.0/\n\n• Sprites des mascottes chat et chien (marche, course,\n  saut, repos, glissade) : fournis par Brice\n  pour ce projet.\n\n• Police pixel embarquée : création originale pour\n  S60 Launcher, librement réutilisable avec le projet.\n\n• Aucune bibliothèque tierce n'est embarquée dans\n  l'application : pas d'AndroidX, pas de WebView,\n  uniquement les vues Android classiques.\n\n• Les packs d'icônes installés par l'utilisateur\n  restent la propriété de leurs auteurs respectifs\n  et sous leurs propres licences.\n\n• S60 Launcher lui-même est publié sous licence MIT\n  (Copyright © 2026 Brice).\n\n• Les noms de marques éventuellement cités appartiennent\n  à leurs propriétaires. S60 Launcher est un projet\n  indépendant, sans affiliation avec Nokia, Microsoft,\n  Apple ou Google."</string>
     <string name="media_listener_label">"S60 Launcher — musique et notifications"</string>
     <string name="notifications_label">"Notifications"</string>
     <string name="s_24_h">"24 h"</string>
@@ -201,7 +201,6 @@
     <string name="s_luminosite_du_launcher_seul_l_ecriture_d">"Luminosité du launcher seul : l'écriture du réglage "</string>
     <string name="s_luminosite_du_launcher_seul_reglage_syst">"Luminosité du launcher seul : réglage système non autorisé"</string>
     <string name="s_ma_position">"Ma position"</string>
-    <string name="s_mascotte_chat">"Mascotte chat"</string>
     <string name="s_masques">"Masqués"</string>
     <string name="s_meteo">"Météo"</string>
     <string name="s_meteo_2">"Météo : %1$s"</string>
@@ -348,4 +347,8 @@
     <string name="clock_style_title">"Horloge"</string>
     <string name="clock_digital">"Digitale"</string>
     <string name="clock_analog">"Analogique"</string>
+    <string name="mascot_title">"Mascotte"</string>
+    <string name="mascot_cat">"Chat"</string>
+    <string name="mascot_dog">"Chien"</string>
+    <string name="mascot_none">"Aucune"</string>
 </resources>

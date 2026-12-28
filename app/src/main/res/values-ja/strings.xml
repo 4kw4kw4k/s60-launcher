@@ -6,7 +6,7 @@
     <string name="help_text">"ホーム\n• 左右キー：お気に入り\n• 下キー：音楽パネル、左右＝前／次の曲、OK＝再生／一時停止\n• ソフトキー（またはF1/F2）：設定した操作\n• メニューキー：アプリ\n• 1〜5：お気に入りを起動\n\nアプリ\n• 矢印キー：移動、OK：開く\n• OK長押し／メニューキー：オプション（お気に入り、フォルダ、並び順、アイコン）\n• 1〜9：直接起動\n• 戻る：前の画面"</string>
     <string name="language_system">"システム"</string>
     <string name="language_title">"言語"</string>
-    <string name="licenses_text">"使用技術\n\n• Kotlinとその標準ライブラリ\n  Copyright JetBrains s.r.o. およびKotlin貢献者\n  Apache 2.0ライセンス\n  https://www.apache.org/licenses/LICENSE-2.0\n\n• Android SDKとAndroid API\n  Copyright The Android Open Source Project\n  Apache 2.0ライセンス（特記なき場合）\n\n• 天気データ：Open-Meteo\n  https://open-meteo.com\n  データはCreative Commons Attribution 4.0\n  International（CC BY 4.0）\n  https://creativecommons.org/licenses/by/4.0/\n\n• 猫マスコットのスプライト（歩く、走る、\n  跳ぶ、休む、滑る）：Briceが本プロジェクト用に\n  提供。\n\n• 内蔵ピクセルフォント：S60 Launcher用に\n  新規作成、本プロジェクトと共に自由に再利用可。\n\n• サードパーティ製ライブラリは内蔵して\n  いません：AndroidXなし、WebViewなし、\n  標準のAndroidビューのみ。\n\n• ユーザーが入れたアイコンパックは各作者の\n  所有物であり、\n  それぞれのライセンスに従います。\n\n• S60 Launcher自体はMITライセンスで公開\n  （Copyright © 2026 Brice）。\n\n• 記載の商標は各所有者に帰属します。\n  S60 Launcherは独立したプロジェクトであり、\n  Nokia、Microsoft、Apple、Googleとは\n  提携していません。"</string>
+    <string name="licenses_text">"使用技術\n\n• Kotlinとその標準ライブラリ\n  Copyright JetBrains s.r.o. およびKotlin貢献者\n  Apache 2.0ライセンス\n  https://www.apache.org/licenses/LICENSE-2.0\n\n• Android SDKとAndroid API\n  Copyright The Android Open Source Project\n  Apache 2.0ライセンス（特記なき場合）\n\n• 天気データ：Open-Meteo\n  https://open-meteo.com\n  データはCreative Commons Attribution 4.0\n  International（CC BY 4.0）\n  https://creativecommons.org/licenses/by/4.0/\n\n• 猫と犬のマスコットのスプライト（歩く、走る、\n  跳ぶ、休む、滑る）：Briceが本プロジェクト用に\n  提供。\n\n• 内蔵ピクセルフォント：S60 Launcher用に\n  新規作成、本プロジェクトと共に自由に再利用可。\n\n• サードパーティ製ライブラリは内蔵して\n  いません：AndroidXなし、WebViewなし、\n  標準のAndroidビューのみ。\n\n• ユーザーが入れたアイコンパックは各作者の\n  所有物であり、\n  それぞれのライセンスに従います。\n\n• S60 Launcher自体はMITライセンスで公開\n  （Copyright © 2026 Brice）。\n\n• 記載の商標は各所有者に帰属します。\n  S60 Launcherは独立したプロジェクトであり、\n  Nokia、Microsoft、Apple、Googleとは\n  提携していません。"</string>
     <string name="media_listener_label">"S60 Launcher — 音楽と通知"</string>
     <string name="notifications_label">"通知"</string>
     <string name="s_24_h">"24時間"</string>
@@ -201,7 +201,6 @@
     <string name="s_luminosite_du_launcher_seul_l_ecriture_d">"ランチャーのみの明るさ：設定の書き込み"</string>
     <string name="s_luminosite_du_launcher_seul_reglage_syst">"ランチャーのみの明るさ：システム設定は未許可"</string>
     <string name="s_ma_position">"現在地"</string>
-    <string name="s_mascotte_chat">"猫マスコット"</string>
     <string name="s_masques">"非表示"</string>
     <string name="s_meteo">"天気"</string>
     <string name="s_meteo_2">"天気：%1$s"</string>
@@ -348,4 +347,8 @@
     <string name="clock_style_title">"時計"</string>
     <string name="clock_digital">"デジタル"</string>
     <string name="clock_analog">"アナログ"</string>
+    <string name="mascot_title">"マスコット"</string>
+    <string name="mascot_cat">"猫"</string>
+    <string name="mascot_dog">"犬"</string>
+    <string name="mascot_none">"なし"</string>
 </resources>

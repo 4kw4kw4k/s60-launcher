@@ -29,7 +29,7 @@ import java.io.File
  * Grille D-pad, recherche en tapant des lettres au clavier physique,
  * vignettes bornées à 96 px avec cache LRU (1 Go de RAM).
  */
-class IconPickerActivity : Activity() {
+class IconPickerActivity : S60Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var grid: GridView

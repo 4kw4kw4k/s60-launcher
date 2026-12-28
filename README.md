@@ -19,7 +19,7 @@ on a KYOCERA KYY31 (Android 10). Thanks!
   <img src="docs/screenshots/about.jpg" alt="About" width="240">
 </p>
 
-Current version: **1.7.43** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
+Current version: **1.7.48** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
 
 ## Features
@@ -67,8 +67,9 @@ no native code, one universal APK · package `fr.brice.s60launcher`
   brightness sliders, Wi-Fi/Bluetooth/airplane/data/hotspot/torch and
   friends. The whole gauges + shortcuts + toggles block can sit under the
   favourites or just above the music panel.
-- **Optional sprite cat.** A little grey cat wanders around the home
-  screen. It never walks over the music panel, and it can be turned off.
+- **Optional sprite mascot (cat or dog).** A little grey cat or orange dog
+  wanders around the home screen (Settings > Mascot). It never walks
+  over the music panel or the clock, and it can be turned off.
 - **Light on resources.** Designed for 1 GB of RAM: no WebView, no
   AndroidX, no third-party libraries, no permanent service, no wake locks.
 
@@ -126,7 +127,7 @@ Without Gradle, with JDK 17 + Android SDK 34 + kotlinc:
 
 - Weather data: [Open-Meteo](https://open-meteo.com), under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Cat sprites provided by the author for this project. The pixel font is
+- Cat and dog sprites provided by the author for this project. The pixel font is
   an original creation. Icon packs you install remain their authors'
   property, under their own licences.
 - Kotlin and the Android SDK are Apache 2.0; see `NOTICE.md`.

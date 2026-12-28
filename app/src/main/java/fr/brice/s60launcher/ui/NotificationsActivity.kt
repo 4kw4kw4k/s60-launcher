@@ -33,7 +33,7 @@ import java.util.Locale
  * Écran Notifications façon Symbian : liste navigable aux flèches,
  * OK ouvre la notification, touche Menu pour effacer.
  */
-class NotificationsActivity : Activity() {
+class NotificationsActivity : S60Activity() {
 
     private lateinit var prefs: Prefs
     private var appliedTheme: Int? = null
@@ -205,6 +205,13 @@ class NotificationsActivity : Activity() {
         }
         list = ListView(this).apply {
             divider = null
+            // L'élément suivant partiellement visible fond vers le
+            // bas au lieu d'être coupé net par le bouton Clear all,
+            // et le dernier élément garde une marge au-dessus de lui.
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(28))
+            setPadding(0, 0, 0, dp(8))
+            clipToPadding = false
             selector = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -677,12 +684,10 @@ class NotificationsActivity : Activity() {
                 }
                 texts.addView(SymbianUi.text(this@NotificationsActivity, "", 15f, bold = true).apply {
                     maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 texts.addView(
                     SymbianUi.text(this@NotificationsActivity, "", 12f, SymbianUi.TEXT_DIM).apply {
                         maxLines = 2
-                        ellipsize = android.text.TextUtils.TruncateAt.END
                     }
                 )
                 texts.addView(
@@ -699,8 +704,22 @@ class NotificationsActivity : Activity() {
             row.layoutParams = AbsListView.LayoutParams(-1, -2)
             (row.getChildAt(0) as ImageView).setImageDrawable(item.icon)
             val texts = row.getChildAt(1) as LinearLayout
-            (texts.getChildAt(0) as TextView).text = item.title
-            (texts.getChildAt(1) as TextView).text = item.text
+            // Jamais de « ... » : titre ajusté puis défilant sous le
+            // curseur, corps abrégé proprement sur deux lignes.
+            val metrics = resources.displayMetrics
+            val widthDp = (metrics.widthPixels / metrics.density).toInt() - 72
+            SymbianUi.singleLineLabel(
+                texts.getChildAt(0) as TextView, item.title, widthDp,
+                selected = position == selectedPos,
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            )
+            SymbianUi.appLabel(
+                texts.getChildAt(1) as TextView, item.text, widthDp,
+                selected = false,
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL,
+                trimSuffix = ".",
+                maxLines = 2
+            )
             (texts.getChildAt(2) as TextView).text =
                 "${item.appLabel} — ${formatTime(item.postTime)}"
             SymbianUi.highlightRow(row, position == selectedPos)

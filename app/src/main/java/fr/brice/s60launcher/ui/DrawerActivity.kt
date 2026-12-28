@@ -37,7 +37,7 @@ import java.io.File
  * Menu principal façon Symbian S60 : grille d'applications, dossiers, ordre personnalisable,
  * options par appui long sur OK ou touche Menu. Entièrement navigable aux flèches.
  */
-class DrawerActivity : Activity() {
+class DrawerActivity : S60Activity() {
 
     private sealed class Entry {
         data class App(val app: AppEntry) : Entry()
@@ -825,8 +825,8 @@ class DrawerActivity : Activity() {
                 val label = SymbianUi.text(
                     this@DrawerActivity, "", labelSp, gravity = Gravity.CENTER
                 ).apply {
-                    // Deux lignes, mots entiers : voir SymbianUi.appLabel.
-                    maxLines = 2
+                    // Une ligne rognée, défilante sous le curseur.
+                    maxLines = 1
                     if (SymbianUi.style == SymbianUi.Style.AERO) setShadowLayer(3f, 0f, 1f, 0x99000000.toInt())
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) }
                 }
@@ -841,7 +841,7 @@ class DrawerActivity : Activity() {
             val iconDp = when (prefs.iconSize) { 0 -> 36; 2 -> 56; else -> 46 }
             holder.icon.layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
             holder.label.textSize = when (prefs.textSize) { 0 -> 11f; 2 -> 15f; else -> 13f }
-            view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 82))
+            view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 58))
 
             when (val entry = entries[position]) {
                 is Entry.App -> {
