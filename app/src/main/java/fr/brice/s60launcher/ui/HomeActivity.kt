@@ -1685,16 +1685,19 @@ class HomeActivity : S60Activity() {
                         if (selected) Color.WHITE else Color.BLACK
                     )
                 }
-                SymbianUi.Style.FLAT, SymbianUi.Style.NATIVE -> {
+                SymbianUi.Style.FLAT, SymbianUi.Style.NATIVE, SymbianUi.Style.CYBER -> {
                     view.background = SymbianUi.toggleDrawable(selected, on)
                     toggleLabels[i].setTextColor(
                         when {
                             selected &&
-                                SymbianUi.style == SymbianUi.Style.NATIVE ->
+                                (SymbianUi.style == SymbianUi.Style.NATIVE ||
+                                    SymbianUi.style == SymbianUi.Style.CYBER) ->
                                 0xFF111111.toInt()
                             selected -> SymbianUi.BLUE_DARK
                             // État ON sur fond HIGHLIGHT clair (jaune) :
                             // même texte adapté que la sélection.
+                            on && SymbianUi.style == SymbianUi.Style.CYBER ->
+                                0xFF9BE8F2.toInt()
                             on && SymbianUi.style == SymbianUi.Style.FLAT ->
                                 SymbianUi.SELECTED_TEXT
                             else -> Color.WHITE

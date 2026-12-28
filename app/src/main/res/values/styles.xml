@@ -60,4 +60,16 @@
         <item name="android:colorControlActivated">#99cc00</item>
         <item name="android:fontFamily">sans</item>
     </style>
+    <style name="DialogCyberpunk" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#05070a</item>
+        <item name="android:textColorPrimary">#f4fbff</item>
+        <item name="android:textColorSecondary">#9be8f2</item>
+        <item name="android:textColorHint">#8aa0aa</item>
+        <item name="android:colorAccent">#fcee0a</item>
+        <item name="android:listSelector">#fcee0a</item>
+        <item name="android:colorControlHighlight">#fcee0a</item>
+        <item name="android:colorControlActivated">#00e5ff</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
 </resources>

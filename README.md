@@ -19,7 +19,7 @@ on a KYOCERA KYY31 (Android 10). Thanks!
   <img src="docs/screenshots/about.jpg" alt="About" width="240">
 </p>
 
-Current version: **1.7.48** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
+Current version: **1.7.49** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
 
 ## Features
@@ -41,8 +41,9 @@ no native code, one universal APK · package `fr.brice.s60launcher`
   (or Menu) for options, including **Uninstall…** with a launcher
   confirmation (Cancel focused by default) followed by the system one.
   System apps and the launcher itself are protected.
-- **Five themes.** Frutiger Aero, Retro Desktop, Flat Design, Aqua and a
-  native Android look. No Material You, no giant widgets, no rounded cards
+- **Six themes.** Frutiger Aero, Retro Desktop, Flat Design, Aqua, a
+  native Android look and Cyberpunk (dark neon, angled panels, original
+  artwork, no game assets). No Material You, no giant widgets, no rounded cards
   everywhere.
 - **Wallpapers.** Theme-generated retro background, solid colour, gallery
   image (JPG/PNG/WebP, EXIF rotation respected) or the system wallpaper,

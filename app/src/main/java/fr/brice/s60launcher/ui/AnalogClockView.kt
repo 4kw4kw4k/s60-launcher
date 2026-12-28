@@ -82,7 +82,7 @@ class AnalogClockView(context: Context) : View(context) {
             else -> Color.WHITE
         }
         val minuteColor = when (style) {
-            SymbianUi.Style.NATIVE -> 0xFF33B5E5.toInt()
+            SymbianUi.Style.NATIVE, SymbianUi.Style.CYBER -> 0xFF00E5FF.toInt()
             SymbianUi.Style.FLAT -> SymbianUi.HIGHLIGHT_BORDER
             else -> handColor
         }
@@ -104,6 +104,7 @@ class AnalogClockView(context: Context) : View(context) {
             SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
             SymbianUi.Style.MAC -> 0xFF2E6FD8.toInt()
             SymbianUi.Style.NATIVE -> 0xFF99CC00.toInt()
+            SymbianUi.Style.CYBER -> 0xFFFCEE0A.toInt()
             SymbianUi.Style.FLAT -> SymbianUi.HIGHLIGHT_BORDER
             SymbianUi.Style.AERO -> Color.WHITE
         }
@@ -199,6 +200,17 @@ class AnalogClockView(context: Context) : View(context) {
                 rimPaint.strokeWidth = SymbianUi.dp(context, 1).toFloat()
                 rimPaint.color = SymbianUi.HIGHLIGHT_BORDER
                 canvas.drawCircle(cx, cy, radius - rimPaint.strokeWidth / 2f, rimPaint)
+            }
+            SymbianUi.Style.CYBER -> {
+                facePaint.shader = null
+                facePaint.color = 0xFF05070A.toInt()
+                canvas.drawCircle(cx, cy, radius, facePaint)
+                rimPaint.strokeWidth = SymbianUi.dp(context, 2).toFloat()
+                rimPaint.color = 0xFF00E5FF.toInt()
+                canvas.drawCircle(cx, cy, radius - rimPaint.strokeWidth / 2f, rimPaint)
+                rimPaint.strokeWidth = SymbianUi.dp(context, 1).toFloat()
+                rimPaint.color = 0xFFFF2A3C.toInt()
+                canvas.drawCircle(cx, cy, radius - SymbianUi.dp(context, 5).toFloat(), rimPaint)
             }
             SymbianUi.Style.NATIVE -> {
                 facePaint.shader = LinearGradient(

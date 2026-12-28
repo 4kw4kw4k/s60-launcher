@@ -481,11 +481,12 @@ class SettingsActivity : S60Activity() {
         2 -> "Flat Design"
         3 -> "Aqua"
         4 -> L.s(R.string.s_android_natif)
+        5 -> "Cyberpunk"
         else -> "Frutiger Aero"
     }
 
     private fun chooseTheme() {
-        val labels = arrayOf("Frutiger Aero", L.s(R.string.s_retro_bureau), "Flat Design", "Aqua", L.s(R.string.s_android_natif))
+        val labels = arrayOf("Frutiger Aero", L.s(R.string.s_retro_bureau), "Flat Design", "Aqua", L.s(R.string.s_android_natif), "Cyberpunk")
         SymbianUi.alert(this)
             .setTitle(L.s(R.string.s_theme))
             .setSingleChoiceItems(labels, prefs.themeStyle) { dialog, which ->

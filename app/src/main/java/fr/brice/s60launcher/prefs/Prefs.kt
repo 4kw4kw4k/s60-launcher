@@ -80,7 +80,7 @@ class Prefs(context: Context) {
         get() = sp.getString("hotspotRouteDiagnostic", "") ?: ""
         set(v) = sp.edit().putString("hotspotRouteDiagnostic", v).apply()
 
-    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif. */
+    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif, 5 = Cyberpunk. */
     /** Luminosité du launcher 10-255, -1 = suivre le système. */
     var brightness: Int
         get() = sp.getInt("brightness", -1).let {
@@ -95,13 +95,13 @@ class Prefs(context: Context) {
             // Migration v1.7.23 : l'ancien thème retiré (5) a été
             // retiré ; basculer proprement sur Frutiger Aero (0) en
             // conservant tous les autres réglages et le fond image.
-            if (stored !in 0..4) {
+            if (stored !in 0..5) {
                 sp.edit().putInt("themeStyle", 0).apply()
                 return 0
             }
             return stored
         }
-        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 4)).apply()
+        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 5)).apply()
 
     var showToggles: Boolean
         get() = sp.getBoolean("showToggles", true)

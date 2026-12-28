@@ -30,7 +30,7 @@ import java.io.File
 /** Palette et fabriques de vues dans l'esprit Symbian S60 : angles droits, bleu profond, texte compact. */
 object SymbianUi {
 
-    enum class Style { AERO, WIN95, FLAT, MAC, NATIVE }
+    enum class Style { AERO, WIN95, FLAT, MAC, NATIVE, CYBER }
 
     var style: Style = Style.AERO
         private set
@@ -101,6 +101,12 @@ object SymbianUi {
     private val sansBold: Typeface by lazy {
         Typeface.create("sans-serif", Typeface.BOLD)
     }
+    private val condensedNormal: Typeface by lazy {
+        Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+    }
+    private val condensedBold: Typeface by lazy {
+        Typeface.create("sans-serif-condensed", Typeface.BOLD)
+    }
     // État de surbrillance déjà appliqué par vue (évite de recréer les
     // drawables de fond à chaque touche). WeakHashMap : les vues
     // recyclées/détruites ne fuient pas. Thread UI uniquement.
@@ -147,6 +153,7 @@ object SymbianUi {
             2 -> Style.FLAT
             3 -> Style.MAC
             4 -> Style.NATIVE
+            5 -> Style.CYBER
             else -> Style.AERO
         }
         // La clé de contraste suit le fond réel (fichier image, couleur
@@ -221,6 +228,21 @@ object SymbianUi {
                 TEXT = Color.WHITE
                 TEXT_DIM = 0xFFBDBDBD.toInt()
                 PANEL = 0xE61E1E1E.toInt()
+            }
+            Style.CYBER -> {
+                // Néon futuriste original : noir bleuté, jaune de
+                // sélection, cyan et rouge en accents. Aucun asset,
+                // logo ou police d'un jeu ; palette fixe lisible
+                // quel que soit le fond choisi par l'utilisateur.
+                BLUE_DARK = 0xFF05070A.toInt()
+                BLUE = 0xFF0B1118.toInt()
+                BLUE_MID = 0xFF00E5FF.toInt()
+                BLUE_LIGHT = 0xFFFF2A3C.toInt()
+                HIGHLIGHT = 0xFFFCEE0A.toInt()
+                HIGHLIGHT_BORDER = 0xFF00E5FF.toInt()
+                TEXT = 0xFFF4FBFF.toInt()
+                TEXT_DIM = 0xFF9BE8F2.toInt()
+                PANEL = 0xE6050A10.toInt()
             }
             Style.FLAT -> {
                 BLUE_DARK = shade(sat * 0.85f, 0.20f)
@@ -351,7 +373,7 @@ object SymbianUi {
         val selectionRaw = when (style) {
             Style.WIN95 -> intArrayOf(0xFF000080.toInt(), 0xFF000080.toInt())
             Style.MAC -> intArrayOf(0xFF3A7BD5.toInt(), 0xFF1F5FC0.toInt())
-            Style.NATIVE -> intArrayOf(HIGHLIGHT, HIGHLIGHT)
+            Style.NATIVE, Style.CYBER -> intArrayOf(HIGHLIGHT, HIGHLIGHT)
             Style.FLAT -> intArrayOf(mix(HIGHLIGHT, Color.WHITE, 0.12f), HIGHLIGHT)
             Style.AERO -> intArrayOf(mix(HIGHLIGHT, Color.WHITE, 0.15f), HIGHLIGHT)
         }
@@ -366,6 +388,9 @@ object SymbianUi {
             Style.NATIVE -> intArrayOf(
                 withAlpha(mix(PANEL, Color.WHITE, 0.07f), 0xF2),
                 withAlpha(PANEL, 0xF2)
+            )
+            Style.CYBER -> intArrayOf(
+                0xF20B1118.toInt(), 0xF205070A.toInt()
             )
             Style.FLAT -> intArrayOf(
                 withAlpha(mix(PANEL, Color.WHITE, 0.10f), 0xF2),
@@ -385,6 +410,7 @@ object SymbianUi {
             Style.MAC -> intArrayOf(0xFFDCE9F7.toInt(), 0xFFB9D2EE.toInt())
             Style.WIN95 -> intArrayOf(0xFFC0C0C0.toInt(), 0xFFC0C0C0.toInt())
             Style.NATIVE -> intArrayOf(0xFF263238.toInt(), 0xFF263238.toInt())
+            Style.CYBER -> intArrayOf(0xFF10202B.toInt(), 0xFF08131C.toInt())
             Style.FLAT -> intArrayOf(mix(BLUE, Color.WHITE, 0.12f), BLUE)
             Style.AERO -> intArrayOf(
                 withAlpha(mix(BLUE_MID, Color.WHITE, 0.25f), 0xF2),
@@ -404,6 +430,7 @@ object SymbianUi {
             Style.NATIVE -> intArrayOf(
                 mix(0xFF161616.toInt(), Color.WHITE, 0.07f), 0xFF161616.toInt()
             )
+            Style.CYBER -> intArrayOf(0xFF0B1118.toInt(), 0xFF05070A.toInt())
             Style.FLAT -> intArrayOf(mix(BLUE_DARK, Color.WHITE, 0.10f), BLUE_DARK)
             Style.AERO -> intArrayOf(
                 mix(BLUE_MID, Color.WHITE, 0.30f),
@@ -526,8 +553,9 @@ object SymbianUi {
     fun homeScrimDrawable(): Drawable? {
         if (HOME_SCRIM == Color.TRANSPARENT) return null
         val radius = when (style) {
-            Style.WIN95 -> 0f
+            Style.WIN95, Style.CYBER -> 0f
             Style.NATIVE -> 6f
+            Style.CYBER -> 0f
             Style.AERO -> 20f
             else -> 16f
         }
@@ -663,6 +691,7 @@ object SymbianUi {
         Style.WIN95 -> 0xFFC0C0C0.toInt()
         Style.MAC -> 0xFFE8EDF2.toInt()
         Style.NATIVE -> 0xFF121212.toInt()
+        Style.CYBER -> 0xFF05070A.toInt()
         else -> BLUE_DARK
     }
 
@@ -674,6 +703,7 @@ object SymbianUi {
         Style.FLAT -> ((if (wallpaperIsLight) 0xB3 else 0x73) shl 24) or
             (BLUE_DARK and 0xFFFFFF)
         Style.NATIVE -> 0xD9121212.toInt()
+        Style.CYBER -> 0xE605070A.toInt()
         Style.AERO -> ((if (wallpaperIsLight) 0xB3 else 0x4D) shl 24) or
             (BLUE_DARK and 0xFFFFFF)
     }
@@ -706,6 +736,7 @@ object SymbianUi {
             Style.MAC -> R.style.DialogAqua
             Style.FLAT -> R.style.DialogFlat
             Style.NATIVE -> R.style.DialogNative
+            Style.CYBER -> R.style.DialogCyberpunk
             Style.AERO -> R.style.DialogAero
         }
         val background = when (style) {
@@ -713,6 +744,7 @@ object SymbianUi {
             Style.MAC -> 0xFFE8EDF2.toInt()
             Style.FLAT -> 0xFF1B2A38.toInt()
             Style.NATIVE -> 0xFF212121.toInt()
+            Style.CYBER -> 0xFF05070A.toInt()
             Style.AERO -> 0xFF123F66.toInt()
         }
         val foreground = when (style) {
@@ -732,15 +764,18 @@ object SymbianUi {
                         shape = GradientDrawable.RECTANGLE
                         setDither(true)
                         cornerRadius = when (style) {
-                            Style.WIN95 -> 0f
+                            Style.WIN95, Style.CYBER -> 0f
                             Style.NATIVE -> 8f
                             Style.AERO -> 20f
                             else -> 16f
                         }
                         setStroke(
-                            1,
-                            if (foreground == Color.BLACK) 0xFF9AA6B2.toInt()
-                            else 0x55FFFFFF
+                            if (style == Style.CYBER) 2 else 1,
+                            when {
+                                style == Style.CYBER -> 0xFF00E5FF.toInt()
+                                foreground == Color.BLACK -> 0xFF9AA6B2.toInt()
+                                else -> 0x55FFFFFF
+                            }
                         )
                     }
                 )
@@ -987,11 +1022,18 @@ object SymbianUi {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(240, 80, 90), Color.rgb(205, 25, 38))
+                if (style == Style.CYBER) {
+                    intArrayOf(0xFFFF2A3C.toInt(), 0xFFB80018.toInt())
+                } else {
+                    intArrayOf(Color.rgb(240, 80, 90), Color.rgb(205, 25, 38))
+                }
             ).apply {
                 shape = GradientDrawable.OVAL
                 setDither(true)
-                setStroke(dp(context, 1), Color.WHITE)
+                setStroke(
+                    dp(context, 1),
+                    if (style == Style.CYBER) 0xFFFCEE0A.toInt() else Color.WHITE
+                )
             }
             val size = dp(context, 18)
             layoutParams = android.widget.FrameLayout.LayoutParams(size, size).apply {
@@ -1016,11 +1058,13 @@ object SymbianUi {
         // appliquer la variante atténuée adaptée à la surface.
         if (color == TEXT_DIM || color == HOME_TEXT_DIM) tag = "dim-text"
         this.gravity = gravity
-        typeface = if (style == Style.WIN95) {
-            pixelTypeface(context)
-        } else {
-            if (bold) sansBold else sansNormal
+        typeface = when {
+            style == Style.WIN95 -> pixelTypeface(context)
+            style == Style.CYBER -> if (bold) condensedBold else condensedNormal
+            bold -> sansBold
+            else -> sansNormal
         }
+        if (style == Style.CYBER) letterSpacing = 0.035f
         if (style == Style.WIN95) {
             paint.isAntiAlias = false
             textSize = sizeSp * 0.92f
@@ -1085,6 +1129,69 @@ object SymbianUi {
         override fun onBoundsChange(bounds: Rect) { invalidateSelf() }
     }
 
+    /**
+     * Panneau anguleux original : coins coupés en diagonale,
+     * bordure fine et accent latéral. Utilisé par le thème
+     * Cyberpunk sur panneaux, sélection et barres.
+     */
+    private class AngledDrawable(
+        private val colors: IntArray,
+        private val stroke: Int,
+        private val accent: Int? = null,
+        private val cut: Float = 14f
+    ) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        private fun path(b: Rect): Path {
+            val c = minOf(cut, b.width() / 4f, b.height() / 2f)
+            return Path().apply {
+                moveTo(b.left + c, b.top.toFloat())
+                lineTo(b.right.toFloat(), b.top.toFloat())
+                lineTo(b.right.toFloat(), b.bottom - c)
+                lineTo(b.right - c, b.bottom.toFloat())
+                lineTo(b.left.toFloat(), b.bottom.toFloat())
+                lineTo(b.left.toFloat(), b.top + c)
+                close()
+            }
+        }
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val shape = path(b)
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(
+                0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
+                colors, null, Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(shape, paint)
+            paint.shader = null
+            accent?.let {
+                paint.color = it
+                val c = minOf(cut, b.width() / 4f, b.height() / 2f)
+                val bar = Path().apply {
+                    moveTo(b.left.toFloat(), b.top + c)
+                    lineTo(b.left + 5f, b.top + c)
+                    lineTo(b.left + 5f, b.bottom.toFloat())
+                    lineTo(b.left.toFloat(), b.bottom.toFloat())
+                    close()
+                }
+                canvas.save()
+                canvas.clipPath(shape)
+                canvas.drawPath(bar, paint)
+                canvas.restore()
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = stroke
+            canvas.drawPath(shape, paint)
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        override fun onBoundsChange(bounds: Rect) { invalidateSelf() }
+    }
+
     private fun flatDrawable(
         fill: Int,
         radius: Float,
@@ -1124,7 +1231,7 @@ object SymbianUi {
      * n'en reçoit pas : le biseau fait déjà le relief.
      */
     private fun withSoftShadow(drawable: Drawable, radius: Float): Drawable {
-        if (style == Style.WIN95) return drawable
+        if (style == Style.WIN95 || style == Style.CYBER) return drawable
         val shadow = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = radius
@@ -1142,7 +1249,7 @@ object SymbianUi {
      * l'outline, API 21+). Rétro Bureau garde ses angles droits.
      */
     fun roundCorners(view: View, radiusDp: Int) {
-        val radius = if (style == Style.WIN95) 0f
+        val radius = if (style == Style.WIN95 || style == Style.CYBER) 0f
         else dp(view.context, radiusDp).toFloat()
         view.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(
@@ -1157,6 +1264,7 @@ object SymbianUi {
     fun barDrawable(): Drawable = when (style) {
         Style.WIN95 -> BevelDrawable(barColors[0])
         Style.NATIVE -> gradientDrawable(barColors, 0f, 0xFF2A2A2A.toInt())
+        Style.CYBER -> AngledDrawable(barColors, 0xFF00E5FF.toInt(), 0xFFFF2A3C.toInt(), 10f)
         Style.FLAT -> gradientDrawable(barColors, 0f)
         Style.MAC -> gradientDrawable(barColors, 0f, 0xFF8A949E.toInt())
         Style.AERO -> gradientDrawable(barColors, 0f)
@@ -1180,6 +1288,7 @@ object SymbianUi {
         val radius = when (style) {
             Style.WIN95 -> 0f
             Style.NATIVE -> 6f
+            Style.CYBER -> 0f
             Style.AERO -> 20f
             else -> 16f
         }
@@ -1189,6 +1298,11 @@ object SymbianUi {
                 colors, radius,
                 if (focused) BLUE_MID else 0xFF333333.toInt(),
                 if (focused) 2 else 1
+            )
+            Style.CYBER -> AngledDrawable(
+                colors,
+                if (focused) 0xFFFCEE0A.toInt() else 0xFF00E5FF.toInt(),
+                if (focused) 0xFFFCEE0A.toInt() else 0xFFFF2A3C.toInt()
             )
             Style.FLAT -> gradientDrawable(
                 colors, radius,
@@ -1230,9 +1344,9 @@ object SymbianUi {
     }
 
     fun itemDrawable(selected: Boolean): Drawable {
-        if (!selected) return flatDrawable(Color.TRANSPARENT, 14f)
+        if (!selected) return flatDrawable(Color.TRANSPARENT, if (style == Style.CYBER) 0f else 14f)
         val radius = when (style) {
-            Style.WIN95 -> 0f
+            Style.WIN95, Style.CYBER -> 0f
             Style.NATIVE -> 6f
             Style.MAC -> 12f
             Style.AERO -> 16f
@@ -1242,6 +1356,9 @@ object SymbianUi {
             Style.WIN95 -> flatDrawable(selectionColors[0], 0f)
             Style.NATIVE -> flatDrawable(
                 selectionColors[0], radius, HIGHLIGHT_BORDER, 2
+            )
+            Style.CYBER -> AngledDrawable(
+                selectionColors, 0xFF00E5FF.toInt(), 0xFFFF2A3C.toInt(), 12f
             )
             // Bordure dans la couleur du texte de sélection : visible
             // aussi sur une surbrillance claire.
@@ -1271,6 +1388,20 @@ object SymbianUi {
                 intArrayOf(mix(HIGHLIGHT, Color.WHITE, 0.15f), HIGHLIGHT), 16f
             )
             else -> flatDrawable(withAlpha(BLUE_DARK, 0xCC), 16f, withAlpha(Color.WHITE, 0x33))
+        }
+        Style.CYBER -> when {
+            selected -> AngledDrawable(
+                intArrayOf(HIGHLIGHT, HIGHLIGHT), 0xFF00E5FF.toInt(),
+                0xFFFF2A3C.toInt(), 10f
+            )
+            on -> AngledDrawable(
+                intArrayOf(0xFF06333D.toInt(), 0xFF041A22.toInt()),
+                0xFF00E5FF.toInt(), 0xFF00E5FF.toInt(), 10f
+            )
+            else -> AngledDrawable(
+                intArrayOf(0xE60B1118.toInt(), 0xE605070A.toInt()),
+                0xFF40515C.toInt(), 0xFFFF2A3C.toInt(), 10f
+            )
         }
         Style.NATIVE -> when {
             // Sélection quasi blanche, état actif vert : les deux
@@ -1430,12 +1561,13 @@ object SymbianUi {
      * arrondis assortis au thème, au lieu du rectangle système.
      */
     fun progressDrawable(): Drawable {
-        val radius = if (style == Style.WIN95) 0f else 6f
+        val radius = if (style == Style.WIN95 || style == Style.CYBER) 0f else 6f
         val track = flatDrawable(
             when (style) {
                 Style.WIN95 -> 0xFF808080.toInt()
                 Style.MAC -> 0xFFB8C4CC.toInt()
                 Style.NATIVE -> 0xFF424242.toInt()
+                Style.CYBER -> 0xFF26343E.toInt()
                 else -> 0x66000000
             },
             radius
@@ -1446,6 +1578,7 @@ object SymbianUi {
                 Style.MAC -> intArrayOf(0xFF5AA5EC.toInt(), 0xFF1F5FC0.toInt())
                 Style.AERO -> intArrayOf(0xFFB6F09C.toInt(), 0xFF37C93F.toInt())
                 Style.NATIVE -> intArrayOf(0xFF33B5E5.toInt(), 0xFF33B5E5.toInt())
+                Style.CYBER -> intArrayOf(0xFFFCEE0A.toInt(), 0xFFFF2A3C.toInt())
                 Style.FLAT -> intArrayOf(BLUE_MID, BLUE_MID)
             },
             radius
@@ -1727,6 +1860,64 @@ object SymbianUi {
                 canvas.drawCircle(width * 0.12f, height * 0.88f, width * 0.36f, paint)
                 paint.style = Paint.Style.FILL
             }
+            Style.CYBER -> {
+                // Ville néon abstraite et originale : ciel noir,
+                // silhouettes géométriques, fenêtres cyan/rouge/jaune,
+                // diagonales fines. Aucune capture ni asset de jeu.
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(0xFF05070A.toInt(), 0xFF0A1420.toInt(), 0xFF16070D.toInt()),
+                    floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                paint.shader = null
+                val buildings = listOf(
+                    Triple(0.00f, 0.34f, 0.58f), Triple(0.16f, 0.20f, 0.72f),
+                    Triple(0.34f, 0.28f, 0.50f), Triple(0.55f, 0.18f, 0.78f),
+                    Triple(0.72f, 0.30f, 0.56f), Triple(0.88f, 0.22f, 0.70f)
+                )
+                for ((index, b) in buildings.withIndex()) {
+                    val left = width * b.first
+                    val right = left + width * b.second
+                    val top = height * (1f - b.third)
+                    paint.color = if (index % 2 == 0) 0xFF081018.toInt() else 0xFF0D1620.toInt()
+                    canvas.drawRect(left, top, right, height.toFloat(), paint)
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 1.5f
+                    paint.color = if (index % 3 == 0) 0x6600E5FF else 0x55FF2A3C
+                    canvas.drawLine(left, top, right, top, paint)
+                    paint.style = Paint.Style.FILL
+                    var row = 0
+                    while (row < 9) {
+                        var col = 0
+                        while (col < 4) {
+                            if ((row * 7 + col * 3 + index) % 4 != 0) {
+                                paint.color = when ((row + col + index) % 5) {
+                                    0 -> 0xCCFCEE0A.toInt()
+                                    1 -> 0xAAFF2A3C.toInt()
+                                    else -> 0x9900E5FF.toInt()
+                                }
+                                val wx = left + width * 0.025f + col * width * 0.045f
+                                val wy = top + height * 0.035f + row * height * 0.045f
+                                if (wx < right - 8f && wy < height - 8f) {
+                                    canvas.drawRect(wx, wy, wx + width * 0.018f, wy + 3f, paint)
+                                }
+                            }
+                            col++
+                        }
+                        row++
+                    }
+                }
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 2f
+                paint.color = 0x99FCEE0A.toInt()
+                canvas.drawLine(0f, height * 0.30f, width * 0.42f, height * 0.30f, paint)
+                paint.color = 0x8800E5FF.toInt()
+                canvas.drawLine(width * 0.58f, height * 0.22f, width.toFloat(), height * 0.22f, paint)
+                paint.color = 0x66FF2A3C
+                canvas.drawLine(0f, height * 0.92f, width.toFloat(), height * 0.84f, paint)
+                paint.style = Paint.Style.FILL
+            }
             Style.FLAT -> {
                 // Dégradé vertical discret, une seule forme géométrique.
                 paint.shader = LinearGradient(
@@ -1822,7 +2013,7 @@ class SignalBarsView(context: Context) : android.view.View(context) {
         val barWidth = width / 6f
         for (i in 0 until 4) {
             val barHeight = height * (0.3f + 0.23f * i)
-            paint.color = if (i < level) SymbianUi.BAR_TEXT else (0x66 shl 24) or (SymbianUi.BAR_TEXT and 0xFFFFFF)
+            paint.color = if (i < level && SymbianUi.style == SymbianUi.Style.CYBER) 0xFF00E5FF.toInt() else if (i < level) SymbianUi.BAR_TEXT else (0x66 shl 24) or (SymbianUi.BAR_TEXT and 0xFFFFFF)
             val left = i * barWidth * 1.5f
             val r = barWidth / 2f
             canvas.drawRoundRect(
@@ -1874,7 +2065,8 @@ class BatteryView(context: Context) : android.view.View(context) {
         if (level >= 0) {
             paint.color = when {
                 charging -> 0xFF7FE08A.toInt()
-                level <= 15 -> 0xFFFF6B6B.toInt()
+                level <= 15 -> 0xFFFF2A3C.toInt()
+                SymbianUi.style == SymbianUi.Style.CYBER -> 0xFFFCEE0A.toInt()
                 else -> SymbianUi.BAR_TEXT
             }
             val innerWidth = (bodyRight - SymbianUi.dp(context, 4)) * level / 100f
@@ -1916,11 +2108,12 @@ class ValueSliderView(context: android.content.Context) : android.view.View(cont
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val h = height.toFloat()
-        val radius = h / 2f
+        val radius = if (SymbianUi.style == SymbianUi.Style.CYBER) 0f else h / 2f
         val track = when (SymbianUi.style) {
             SymbianUi.Style.WIN95 -> 0xFF808080.toInt()
             SymbianUi.Style.MAC -> 0xFFB8C4CC.toInt()
             SymbianUi.Style.NATIVE -> 0xFF424242.toInt()
+            SymbianUi.Style.CYBER -> 0xFF26343E.toInt()
             else -> 0x66000000
         }
         val fill = when (SymbianUi.style) {
@@ -1928,6 +2121,7 @@ class ValueSliderView(context: android.content.Context) : android.view.View(cont
             SymbianUi.Style.MAC -> 0xFF2E6FD8.toInt()
             SymbianUi.Style.AERO -> 0xFF37C93F.toInt()
             SymbianUi.Style.NATIVE -> 0xFF33B5E5.toInt()
+            SymbianUi.Style.CYBER -> 0xFFFCEE0A.toInt()
             SymbianUi.Style.FLAT -> SymbianUi.BLUE_MID
         }
         paint.style = Paint.Style.FILL
