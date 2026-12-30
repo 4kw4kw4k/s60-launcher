@@ -44,8 +44,8 @@ no native code, one universal APK · package `fr.brice.s60launcher`
 - **Eight themes.** Frutiger Aero (frosted glass, Aurora ribbons),
   Retro Desktop, Flat Design, Aqua (brushed metal, blue gel selection),
   a native Android look, Cyberpunk (bright yellow, black, cyan, cut
-  corners), NERV (true black, orange selection, red alert accents,
-  green terminal text, hexagons and diagonal alert stripes) and
+  corners), NERV (black and alert red dominant, red hexagons, diagonal
+  red and mint-green stripes, orange frames and selection) and
   Classic Nokia (blue S60 gradient, dark panels, pale selection).
   All artwork is original, no franchise assets, logos or fonts.
   No Material You, no giant widgets, no rounded cards everywhere.
@@ -77,8 +77,9 @@ no native code, one universal APK · package `fr.brice.s60launcher`
 - **Music panel.** Title, artist, album, artwork, progress, play/pause and
   track skipping via MediaSession. Needs notification access permission,
   requested from the home screen or settings.
-- **Notifications.** A notifications screen plus per-app badges, from the
-  same notification listener.
+- **Notifications.** A notifications screen plus per-app badges that
+  follow the selected theme, day and night, from the same
+  notification listener.
 - **Weather.** Open-Meteo, no API key, coordinates rounded to about 1 km.
 - **Gauges and quick toggles.** RAM/CPU/storage gauges, volume and
   brightness sliders, Wi-Fi/Bluetooth/airplane/data/hotspot/torch and

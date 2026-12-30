@@ -80,11 +80,12 @@ class DiagnosticActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         titleBar.addView(
-            SymbianUi.text(this, L.s(R.string.diag_phone_title), 16f, bold = true)
+            SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.diag_phone_title), 16f, bold = true)),
+            LinearLayout.LayoutParams(0, -2, 1f)
         )
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
@@ -111,17 +112,17 @@ class DiagnosticActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val share = SymbianUi.text(this, "1 " + L.s(R.string.diag_share), 14f, bold = true)
-        val keys = SymbianUi.text(
+        val share = SymbianUi.barLabel(SymbianUi.text(this, "1 " + L.s(R.string.diag_share), 14f, bold = true))
+        val keys = SymbianUi.barLabel(SymbianUi.text(
             this, "3 " + L.s(R.string.s_diag_touches_titre), 12f,
             SymbianUi.TEXT_DIM, gravity = Gravity.CENTER
-        )
-        val back = SymbianUi.text(
+        ))
+        val back = SymbianUi.barLabel(SymbianUi.text(
             this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END
-        )
+        ))
         share.setOnClickListener { shareReport() }
         keys.setOnClickListener { Keys.showDiagnostic(this) }
         back.setOnClickListener { finish() }

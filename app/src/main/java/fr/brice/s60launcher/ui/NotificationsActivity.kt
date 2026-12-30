@@ -120,10 +120,10 @@ class NotificationsActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleBar.addView(SymbianUi.text(this, "Notifications", 16f, bold = true))
+        titleBar.addView(SymbianUi.barLabel(SymbianUi.text(this, "Notifications", 16f, bold = true)), LinearLayout.LayoutParams(0, -2, 1f))
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
@@ -257,12 +257,12 @@ class NotificationsActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        leftSoftText = SymbianUi.text(this, L.s(R.string.s_ouvrir), 14f, bold = true)
-        val hint = SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
+        leftSoftText = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_ouvrir), 14f, bold = true))
+        val hint = SymbianUi.barLabel(SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER))
+        val back = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END))
         leftSoftText.setOnClickListener { onLeftSoft() }
         back.setOnClickListener { finish() }
         softBar.addView(leftSoftText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -503,6 +503,7 @@ class NotificationsActivity : S60Activity() {
             else -> L.s(R.string.s_aucune_notification)
         }
         leftSoftText.text = if (hasAccess) L.s(R.string.s_ouvrir) else L.s(R.string.s_autoriser)
+        SymbianUi.fitBarLabel(leftSoftText)
         buttonRow.visibility =
             if (hasAccess && items.isNotEmpty()) View.VISIBLE else View.GONE
         val buttonFocused = currentFocus == deleteAllButton

@@ -99,10 +99,10 @@ class SettingsActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleBar.addView(SymbianUi.text(this, L.s(R.string.s_reglages_s60), 16f, bold = true))
+        titleBar.addView(SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_reglages_s60), 16f, bold = true)), LinearLayout.LayoutParams(0, -2, 1f))
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
@@ -132,12 +132,12 @@ class SettingsActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val select = SymbianUi.text(this, L.s(R.string.s_choisir), 14f, bold = true)
-        val hint = SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
+        val select = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_choisir), 14f, bold = true))
+        val hint = SymbianUi.barLabel(SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER))
+        val back = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END))
         select.setOnClickListener { items.getOrNull(selectedPos)?.action?.invoke() }
         back.setOnClickListener { finish() }
         softBar.addView(select, LinearLayout.LayoutParams(0, -2, 1f))
@@ -281,13 +281,13 @@ class SettingsActivity : S60Activity() {
             },
             Item(
                 L.s(R.string.diag_phone_title),
-                android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                android.os.Build.MODEL
             ) {
                 leavingForInternalScreen = true
                 startActivity(Intent(this, DiagnosticActivity::class.java))
             },
             Item(L.s(R.string.s_a_propos), "S60 Launcher " + appVersion()) { showAbout() },
-            Item(L.s(R.string.s_licences_open_source), L.s(R.string.s_technologies_et_attributions)) { showLicenses() }
+            Item(L.s(R.string.s_licences_open_source), "MIT") { showLicenses() }
         )
         adapter.notifyDataSetChanged()
         list.post {
@@ -1241,16 +1241,23 @@ class SettingsActivity : S60Activity() {
             val row = (convertView as? LinearLayout) ?: LinearLayout(this@SettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(11), dp(10), dp(11))
+                setPadding(dp(10), dp(12), dp(10), dp(12))
+                // Titre prioritaire, valeur bornée en proportion :
+                // une valeur longue (fabricant + modèle,
+                // « Technologies et attributions ») écrasait le
+                // titre en colonne étroite, éclaté sur plusieurs
+                // lignes et rogné haut/bas selon le thème.
                 addView(SymbianUi.text(this@SettingsActivity, "", 15f).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    // Deux lignes libres : à Très grande, un libellé
-                    // entier vaut mieux qu'un libellé rogné.
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1.55f)
                     maxLines = 2
                 })
                 addView(
                     SymbianUi.text(this@SettingsActivity, "", 13f, SymbianUi.TEXT_DIM, gravity = Gravity.END)
-                        .apply { maxLines = 2 }
+                        .apply {
+                            maxLines = 2
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                                .apply { leftMargin = dp(8) }
+                        }
                 )
             }
             (row.getChildAt(0) as TextView).text = item.title

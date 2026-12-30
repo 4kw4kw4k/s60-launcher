@@ -9,9 +9,9 @@ import android.view.View
 
 /**
  * Horloge LCD sectionnelle : grands chiffres fins à sept
- * segments dessinés maison (aucune police tierce), segments
- * verticaux dédoublés en deux traits parallèles, fantôme des
- * segments éteints bien visible comme un vrai afficheur LCD,
+ * segments dessinés maison (aucune police tierce), un trait
+ * net par segment contenu dans la boîte du chiffre, fantôme
+ * discret des segments éteints comme un vrai afficheur LCD,
  * deux-points en carrés et secondes plus petites en bas à
  * droite, suffixe AM/PM au-dessus. La taille suit le réglage
  * de taille des textes via [scaleFactor].
@@ -159,27 +159,9 @@ class SegmentedClockView(context: Context) : View(context) {
                 digitColor
             } else {
                 // Fantôme bien visible des segments éteints.
-                (0x38 shl 24) or (digitColor and 0xFFFFFF)
+                (0x16 shl 24) or (digitColor and 0xFFFFFF)
             }
-            if (i == 1 || i == 2 || i == 4 || i == 5) {
-                // Segments verticaux dédoublés : deux traits
-                // parallèles fins au lieu d'une barre pleine.
-                val cx = if (i == 1 || i == 2) left + w - t / 2f else left + t / 2f
-                val sy = if (i == 1 || i == 5) {
-                    top + inset
-                } else {
-                    top + h / 2f + inset * 0.4f
-                }
-                val off = t * 0.85f
-                canvas.drawPath(
-                    segmentPath(cx - off, sy, vertLen, t * 0.72f, false), paint
-                )
-                canvas.drawPath(
-                    segmentPath(cx + off, sy, vertLen, t * 0.72f, false), paint
-                )
-            } else {
-                canvas.drawPath(paths[i], paint)
-            }
+            canvas.drawPath(paths[i], paint)
         }
     }
 

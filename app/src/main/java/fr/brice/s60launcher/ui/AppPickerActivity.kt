@@ -78,7 +78,7 @@ class AppPickerActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         val title = when (mode) {
@@ -86,7 +86,7 @@ class AppPickerActivity : S60Activity() {
             MODE_SOFTKEY_RIGHT -> L.s(R.string.s_touche_droite_application)
             else -> L.s(R.string.s_applications_favorites_5_max)
         }
-        titleBar.addView(SymbianUi.text(this, title, 16f, bold = true))
+        titleBar.addView(SymbianUi.barLabel(SymbianUi.text(this, title, 16f, bold = true)), LinearLayout.LayoutParams(0, -2, 1f))
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
@@ -116,14 +116,14 @@ class AppPickerActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val select = SymbianUi.text(
+        val select = SymbianUi.barLabel(SymbianUi.text(
             this, if (mode == MODE_FAVORITES) L.s(R.string.s_cocher) else L.s(R.string.s_choisir), 14f, bold = true
-        )
-        val hint = SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
+        ))
+        val hint = SymbianUi.barLabel(SymbianUi.text(this, "OK", 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER))
+        val back = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END))
         select.setOnClickListener { choose(selectedPos) }
         back.setOnClickListener { finish() }
         softBar.addView(select, LinearLayout.LayoutParams(0, -2, 1f))

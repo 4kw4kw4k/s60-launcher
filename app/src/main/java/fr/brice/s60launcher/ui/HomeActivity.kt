@@ -583,15 +583,12 @@ class HomeActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(5), dp(8), dp(5))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        leftSoftText = SymbianUi.text(this, L.s(R.string.app_label), 13f, bold = true)
-        centerHintText = SymbianUi.text(this, "OK", 11f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        rightSoftText = SymbianUi.text(this, "Contacts", 13f, bold = true, gravity = Gravity.END)
+        leftSoftText = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.app_label), 13f, bold = true))
+centerHintText = SymbianUi.barLabel(SymbianUi.text(this, "OK", 11f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER))
+        rightSoftText = SymbianUi.barLabel(SymbianUi.text(this, "Contacts", 13f, bold = true, gravity = Gravity.END))
         leftSoftText.setOnClickListener { ActionExecutor.execute(this, prefs.leftAction) }
         rightSoftText.setOnClickListener { ActionExecutor.execute(this, prefs.rightAction) }
         softBar.addView(leftSoftText, LinearLayout.LayoutParams(0, -2, 1f))
@@ -699,6 +696,8 @@ class HomeActivity : S60Activity() {
         if (zone !in availableZones()) zone = Zone.FAVORITES
         leftSoftText.text = ActionExecutor.label(this, prefs.leftAction)
         rightSoftText.text = ActionExecutor.label(this, prefs.rightAction)
+        SymbianUi.fitBarLabel(leftSoftText)
+        SymbianUi.fitBarLabel(rightSoftText)
         val allApps = repo.loadApps()
         cachedAllApps = allApps
         loadFavorites(allApps)
@@ -723,7 +722,8 @@ class HomeActivity : S60Activity() {
         // app non favorite) recréait les 5 vues et relisait les icônes.
         val signature = buildString {
             append(prefs.iconSize).append('/').append(prefs.textSize)
-                .append('/').append(SymbianUi.style).append('/')
+                .append('/').append(SymbianUi.style)
+                .append('/').append(SymbianUi.nightMode).append('/')
                 .append(prefs.iconPack).append('/').append(SymbianUi.HOME_TEXT)
             for (entry in favorites) {
                 append('|').append(entry.component).append('=')
@@ -866,13 +866,11 @@ class HomeActivity : S60Activity() {
                 setLineSpacing(0f, 1.1f)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 if (isToday) {
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(SymbianUi.HIGHLIGHT)
-                        cornerRadius =
-                            if (SymbianUi.style == SymbianUi.Style.WIN95 ||
-                                SymbianUi.style == SymbianUi.Style.NERV) 0f
-                            else dp(4).toFloat()
-                    }
+                    // Même fond que la sélection D-pad : le texte
+                    // SELECTED_TEXT est calculé pour ce rendu exact
+                    // (dégradé ajusté, voile de verre compris), pas
+                    // pour la couleur HIGHLIGHT brute.
+                    background = SymbianUi.itemDrawable(true)
                 }
             }
         val header = LinearLayout(this).apply {
@@ -971,6 +969,7 @@ class HomeActivity : S60Activity() {
                 bold = true, gravity = Gravity.CENTER
             ).apply {
                 maxLines = 2
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
             }
             // Boutons de contrôle resserrés (v1.7.48, version
             // inchangée) : interrupteur plus bas, libellé inchangé
@@ -978,13 +977,21 @@ class HomeActivity : S60Activity() {
             val slider = View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     dp(if (count >= 5) 40 else 52), dp(18)
-                ).apply { topMargin = dp(2) }
+                ).apply {
+                    topMargin = dp(2)
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
             }
             val button = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
+                // Centré dans les deux axes : libellé pleine largeur
+                // centré, interrupteur centré sous lui, cellule
+                // centrée verticalement dans la rangée.
+                gravity = Gravity.CENTER
                 setPadding(dp(2), dp(2), dp(2), dp(2))
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                // Pleine hauteur de rangée : tous les fonds de
+                // bouton alignés haut et bas, contenu centré.
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply {
                     leftMargin = dp(2); rightMargin = dp(2)
                 }
                 addView(label)
@@ -1096,7 +1103,13 @@ class HomeActivity : S60Activity() {
             // tenir entier, défilement sous le curseur si besoin.
             val count = currentToggleIds.size.coerceAtLeast(1)
             val metrics = resources.displayMetrics
-            val cellDp = (metrics.widthPixels / metrics.density).toInt() / count - 8
+            // Largeur réelle du libellé : écran moins marges de
+            // rangée (6+6), padding de rangée (2+2), puis par
+            // cellule marges (2+2) et padding (2+2). L'ancien
+            // calcul surestimait la place et le texte mesuré
+            // débordait de sa cellule.
+            val screenDp = (metrics.widthPixels / metrics.density).toInt()
+            val cellDp = (screenDp - 16) / count - 8
             SymbianUi.singleLineLabel(
                 label, text, cellDp,
                 selected = zone == Zone.TOGGLES && i == toggleIndex
@@ -1965,7 +1978,10 @@ class HomeActivity : S60Activity() {
             Zone.TOGGLES -> L.s(R.string.s_ok_activer)
             Zone.MUSIC -> L.s(R.string.s_ok_lecture_pause)
         }
-        if (centerHintText.text != hint) centerHintText.text = hint
+        if (centerHintText.text != hint) {
+            centerHintText.text = hint
+            SymbianUi.fitBarLabel(centerHintText)
+        }
     }
 
     private fun onMusicActivate() {

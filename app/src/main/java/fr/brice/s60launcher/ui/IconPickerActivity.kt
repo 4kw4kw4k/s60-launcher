@@ -113,6 +113,7 @@ class IconPickerActivity : S60Activity() {
         } else {
             L.s(R.string.s_icone_pour_2, appLabel, filter, filtered.size)
         }
+        SymbianUi.fitBarLabel(titleText)
         emptyText.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
         grid.post {
@@ -142,11 +143,11 @@ class IconPickerActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleText = SymbianUi.text(this, L.s(R.string.s_icone_2), 16f, bold = true)
-        titleBar.addView(titleText)
+        titleText = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_icone_2), 16f, bold = true))
+        titleBar.addView(titleText, LinearLayout.LayoutParams(0, -2, 1f))
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
@@ -194,14 +195,14 @@ class IconPickerActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val left = SymbianUi.text(this, L.s(R.string.s_lettres_filtrer), 12f, SymbianUi.TEXT_DIM)
-        val center = SymbianUi.text(
+        val left = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_lettres_filtrer), 12f, SymbianUi.TEXT_DIM))
+        val center = SymbianUi.barLabel(SymbianUi.text(
             this, L.s(R.string.s_ok_appliquer), 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER
-        )
-        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
+        ))
+        val back = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END))
         back.setOnClickListener { finish() }
         softBar.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
         softBar.addView(center, LinearLayout.LayoutParams(0, -2, 1f))

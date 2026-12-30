@@ -143,7 +143,9 @@ object SymbianUi {
     const val NERV_GREEN_DIM = 0xFF30BB30.toInt()
     const val NERV_CYAN = 0xFF20F0FF.toInt()
     const val NERV_CYAN_DIM = 0xFF10A0B0.toInt()
-    const val NERV_RED = 0xFFFF3030.toInt()
+    const val NERV_RED = 0xFFFF1E1E.toInt()
+    const val NERV_RED_DIM = 0xFFB01212.toInt()
+    const val NERV_MINT = 0xFF7DFFB0.toInt()
     const val NERV_STEEL = 0xFFD8D8D0.toInt()
     const val NERV_STEEL_DIM = 0xFF888880.toInt()
 
@@ -166,6 +168,45 @@ object SymbianUi {
     // mesurée (mot long, bouton étroit) repart toujours de cette
     // base, jamais de la taille déjà réduite au passage précédent.
     private val labelBaseSize = java.util.WeakHashMap<TextView, Float>()
+    // Défilement différé par libellé : le texte statique centré
+    // s'affiche d'abord, le marquee ne démarre qu'après un délai
+    // curseur immobile. Poser le marquee dès la création rendait
+    // le nom de la première cellule invisible sur l'appareil
+    // (vue sélectionnée avant attachement/mesure, décalage de
+    // défilement vide), deux correctifs n'y ont rien changé.
+    private val marqueeJobs = java.util.WeakHashMap<TextView, Runnable>()
+    private val marqueeHandler =
+        android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun cancelMarquee(label: TextView) {
+        marqueeJobs.remove(label)?.let { marqueeHandler.removeCallbacks(it) }
+    }
+
+    /**
+     * Programme le défilement du nom complet après 1,4 s, seulement
+     * si le libellé est toujours attaché, toujours dans le même
+     * état (curseur toujours dessus, même nom) ; sinon le texte
+     * statique centré reste, toujours visible.
+     */
+    private fun scheduleMarquee(label: TextView, name: String, state: String) {
+        cancelMarquee(label)
+        val job = Runnable {
+            marqueeJobs.remove(label)
+            if (!label.isAttachedToWindow || appLabelState[label] != state) {
+                return@Runnable
+            }
+            label.setSingleLine(true)
+            label.ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+            label.marqueeRepeatLimit = -1
+            label.isHorizontalFadingEdgeEnabled = true
+            label.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            label.scrollX = 0
+            label.text = name
+            label.isSelected = true
+        }
+        marqueeJobs[label] = job
+        marqueeHandler.postDelayed(job, 1400L)
+    }
 
     /** Vraie police pixel 5x7 embarquée (assets/pixel.ttf). */
     fun pixelTypeface(context: Context): Typeface {
@@ -304,14 +345,18 @@ object SymbianUi {
                 // asset d'une franchise ; palette fixe lisible quel
                 // que soit le fond choisi par l'utilisateur.
                 BLUE_DARK = Color.BLACK
-                BLUE = 0xFF0C0C0A.toInt()
-                BLUE_MID = NERV_GREEN
-                BLUE_LIGHT = NERV_CYAN
+                // Rouge alerte dominant (images de référence) :
+                // jauges, accents et panneaux teintés rouge,
+                // cadres orange, sélection orange texte noir
+                // gardée pour la lisibilité du curseur.
+                BLUE = 0xFF140505.toInt()
+                BLUE_MID = NERV_RED
+                BLUE_LIGHT = NERV_ORANGE
                 HIGHLIGHT = NERV_ORANGE
-                HIGHLIGHT_BORDER = NERV_ORANGE_HOT
+                HIGHLIGHT_BORDER = NERV_RED
                 TEXT = NERV_STEEL
                 TEXT_DIM = NERV_STEEL_DIM
-                PANEL = 0xF20C0C0A.toInt()
+                PANEL = 0xF2140505.toInt()
             }
             Style.NOKIA -> {
                 // Classic Nokia, esprit S60 des captures : fond bleu
@@ -385,10 +430,10 @@ object SymbianUi {
             // Nuit NERV : le noir vrai reste, les phosphores
             // baissent d'un cran sans changer de rôle ; le rouge
             // reste réservé aux alertes et pastilles.
-            BLUE_MID = NERV_GREEN_DIM
-            BLUE_LIGHT = NERV_CYAN_DIM
+            BLUE_MID = NERV_RED_DIM
+            BLUE_LIGHT = NERV_ORANGE_DIM
             HIGHLIGHT = NERV_ORANGE_DIM
-            HIGHLIGHT_BORDER = NERV_ORANGE
+            HIGHLIGHT_BORDER = NERV_RED_DIM
             TEXT = NERV_STEEL
             TEXT_DIM = NERV_STEEL_DIM
             PANEL = 0xF2080807.toInt()
@@ -516,10 +561,38 @@ object SymbianUi {
                 mix(HIGHLIGHT, Color.BLACK, 0.18f)
             )
         }
-        val (sel, selText) = readableSurface(selectionRaw, listOf(Color.BLACK))
+        // Le texte doit contraster avec le rendu réel, pas le seul
+        // dégradé : le verre Aero/Aqua/Classic Nokia ajoute un voile
+        // blanc (0x59 en haut, reflets diagonaux 0x2E) qui éclaircit
+        // la sélection jusqu'au crème de la photo du 30 décembre,
+        // où le nom blanc de la première application disparaissait
+        // sur tous les thèmes. On soumet donc aussi les variantes
+        // voilées au calcul ; readableSurface ajuste le dégradé
+        // jusqu'à 4,6:1 sur la variante la plus défavorable.
+        // Cyberpunk/NERV : scanlines blanches à 6 %, même principe.
+        val selectionEffective = when (style) {
+            Style.AERO, Style.MAC, Style.NOKIA ->
+                selectionRaw + selectionRaw.map {
+                    composite(if (nightMode) 0x2EFFFFFF else 0x59FFFFFF, it)
+                }.toIntArray() + selectionRaw.map {
+                    composite(if (nightMode) 0x14FFFFFF else 0x2EFFFFFF, it)
+                }.toIntArray()
+            Style.CYBER, Style.NERV ->
+                selectionRaw + selectionRaw.map {
+                    composite(0x0FFFFFFF, it)
+                }.toIntArray()
+            else -> selectionRaw
+        }
+        val (selAll, selText) =
+            readableSurface(selectionEffective, listOf(Color.BLACK))
+        // readableSurface a ajusté dégradé et variantes du même pas :
+        // on ne garde que le dégradé, désormais assez contrasté
+        // même sous le voile de verre.
+        val sel = selAll.copyOf(selectionRaw.size)
         selectionColors = sel
         SELECTED_TEXT = selText
-        SELECTED_TEXT_DIM = dimOnSurface(selText, sel, listOf(Color.BLACK))
+        SELECTED_TEXT_DIM =
+            dimOnSurface(selText, selAll, listOf(Color.BLACK))
 
         val panelRaw = if (nightMode) {
             intArrayOf(
@@ -944,14 +1017,29 @@ object SymbianUi {
      * dialogues (About, aide, licences, options, confirmations).
      */
     fun alert(context: Context): android.app.AlertDialog.Builder {
-        val theme = when (style) {
+        // Styles jour et nuit séparés : le sélecteur de liste et la
+        // couleur de texte des lignes (liste d'états dans
+        // res/color) doivent contraster dans les deux modes. Un
+        // sélecteur clair (jaune Cyberpunk, orange NERV, bleu pâle
+        // Classic Nokia) impose un texte noir sous le curseur,
+        // jamais le blanc des lignes au repos.
+        val theme = if (nightMode) when (style) {
+            Style.WIN95 -> R.style.DialogRetroNight
+            Style.MAC -> R.style.DialogAquaNight
+            Style.FLAT -> R.style.DialogFlatNight
+            Style.NATIVE -> R.style.DialogNativeNight
+            Style.CYBER -> R.style.DialogCyberpunkNight
+            Style.NERV -> R.style.DialogNervNight
+            Style.NOKIA -> R.style.DialogNokiaNight
+            Style.AERO -> R.style.DialogAeroNight
+        } else when (style) {
             Style.WIN95 -> R.style.DialogRetro
             Style.MAC -> R.style.DialogAqua
             Style.FLAT -> R.style.DialogFlat
             Style.NATIVE -> R.style.DialogNative
             Style.CYBER -> R.style.DialogCyberpunk
             Style.NERV -> R.style.DialogNerv
-            Style.NOKIA -> R.style.DialogAero
+            Style.NOKIA -> R.style.DialogNokia
             Style.AERO -> R.style.DialogAero
         }
         val background = if (nightMode) {
@@ -1027,6 +1115,11 @@ object SymbianUi {
     }
 
     private fun forceTextColor(view: View, color: Int) {
+        // Les lignes de liste gardent leur liste d'états de couleur
+        // (res/color) : forcer une couleur plate ici écraserait le
+        // texte noir sous le curseur et rendrait la ligne
+        // sélectionnée blanche sur sélecteur clair.
+        if (view is android.widget.ListView) return
         if (view is TextView) view.setTextColor(color)
         if (view is android.view.ViewGroup) {
             for (i in 0 until view.childCount) forceTextColor(view.getChildAt(i), color)
@@ -1086,10 +1179,29 @@ object SymbianUi {
         // (demande du 28 décembre) ; le corps de notification
         // garde l'abréviation propre avec un seul point.
         trimSuffix: String = "...",
-        maxLines: Int = 1
+        maxLines: Int = 1,
+        // Grille App : jamais de marquee. Trois correctifs n'ont pas
+        // empêché le nom de la première cellule (sélectionnée à
+        // l'ouverture, curseur immobile) de disparaître sur
+        // l'appareil quand le défilement démarrait ; libellé
+        // statique toujours, nom complet dans les options.
+        scrolling: Boolean = true
     ) {
-        val state = "A|$name|${widthDp}|$selected|${baseSize(label)}|$style|$gravity|$trimSuffix|$maxLines"
-        if (appLabelState[label] == state) return
+        val state = "A|$name|${widthDp}|$selected|${baseSize(label)}|$style|$gravity|$trimSuffix|$maxLines|$scrolling"
+        // Cache seulement si le libellé affiche encore quelque
+        // chose de statique : un marquee démarré entre-temps
+        // (ellipsize MARQUEE) ou un texte vidé par un recyclage
+        // doit repasser par la pose statique ci-dessous.
+        if (appLabelState[label] == state && label.text.isNotEmpty() &&
+            (scrolling || label.ellipsize !=
+                android.text.TextUtils.TruncateAt.MARQUEE)
+        ) return
+        cancelMarquee(label)
+        // État toujours en cache, attaché ou non : le texte posé
+        // ci-dessous est statique et centré, visible dès la
+        // première mesure, y compris première cellule sélectionnée
+        // avant attachement. Le défilement différé vérifie
+        // l'attachement et cet état avant de démarrer.
         appLabelState[label] = state
         // Marge de mesure : les paddings de cellule et le liseré de
         // sélection mangent quelques dp, le texte mesuré doit tenir
@@ -1107,25 +1219,26 @@ object SymbianUi {
         // un mot unique plus large que la cellule malgré la police
         // réduite : tout nom affiché avec le suffixe défile sous le
         // curseur, en entier.
-        if (selected && !fitsLines(name, label.paint, widthPx, maxLines)) {
-            label.setSingleLine(true)
-            label.ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-            label.marqueeRepeatLimit = -1
-            label.isHorizontalFadingEdgeEnabled = true
-            label.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            label.text = name
-            // Le marquee Android ne défile que sur une vue sélectionnée
-            // ou focalisée ; isSelected ne touche ni au fond (géré par
-            // highlightRow) ni au focus clavier de l'écran.
-            label.isSelected = true
-        } else {
-            label.isSelected = false
-            label.isHorizontalFadingEdgeEnabled = false
-            label.setSingleLine(maxLines == 1)
-            label.maxLines = maxLines
-            label.ellipsize = null
-            label.gravity = gravity
-            label.text = abbreviateToFit(name, label.paint, widthPx, trimSuffix, maxLines)
+        // Toujours d'abord le texte statique centré, rogné si
+        // besoin : visible au repos comme sous le curseur, dès la
+        // première cellule. Si le nom complet ne tient pas et que
+        // le curseur reste dessus, le défilement démarre après
+        // 1,4 s (scheduleMarquee) ; il s'annule dès que le curseur
+        // part ou que la cellule est recyclée pour un autre nom.
+        label.isSelected = false
+        label.isHorizontalFadingEdgeEnabled = false
+        label.scrollX = 0
+        label.setSingleLine(maxLines == 1)
+        label.maxLines = maxLines
+        label.ellipsize = null
+        label.gravity = gravity
+        label.text = abbreviateToFit(name, label.paint, widthPx, trimSuffix, maxLines)
+        label.visibility = View.VISIBLE
+        label.alpha = 1f
+        if (scrolling && selected && maxLines == 1 &&
+            !fitsLines(name, label.paint, widthPx, maxLines)
+        ) {
+            scheduleMarquee(label, name, state)
         }
     }
 
@@ -1183,6 +1296,7 @@ object SymbianUi {
     ) {
         val state = "S|$text|${widthDp}|$selected|${baseSize(label)}|$style|$gravity"
         if (appLabelState[label] == state) return
+        cancelMarquee(label)
         appLabelState[label] = state
         val widthPx = dp(label.context, (widthDp - 4).coerceAtLeast(24))
         val base = baseSize(label)
@@ -1199,6 +1313,7 @@ object SymbianUi {
             measured <= widthPx -> {
                 label.setSingleLine(false)
                 label.isSelected = false
+                label.scrollX = 0
                 label.isHorizontalFadingEdgeEnabled = false
                 label.ellipsize = null
                 label.maxLines = lines.size
@@ -1209,27 +1324,24 @@ object SymbianUi {
                 setSizePx(label, base * (widthPx / measured))
                 label.setSingleLine(false)
                 label.isSelected = false
+                label.scrollX = 0
                 label.isHorizontalFadingEdgeEnabled = false
                 label.ellipsize = null
                 label.maxLines = lines.size
                 label.gravity = gravity
                 label.text = text
             }
-            selected && rest.isEmpty() -> {
-                setSizePx(label, base * 0.85f)
-                label.setSingleLine(true)
-                label.ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
-                label.marqueeRepeatLimit = -1
-                label.isHorizontalFadingEdgeEnabled = true
-                label.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                label.text = main
-                label.isSelected = true
-            }
             else -> {
+                // Jamais de marquee immédiat (il décalait le libellé
+                // à gauche et pouvait rester vide) : abrégé centré
+                // d'abord, défilement différé seulement si le
+                // curseur reste sur une ligne unique trop longue.
                 setSizePx(label, base * 0.70f)
                 label.setSingleLine(false)
                 label.isSelected = false
+                label.scrollX = 0
                 label.isHorizontalFadingEdgeEnabled = false
+                label.scrollX = 0
                 label.ellipsize = null
                 label.maxLines = lines.size
                 label.gravity = gravity
@@ -1245,61 +1357,308 @@ object SymbianUi {
                 }
                 val short = main.take(low).trimEnd().trimEnd(',', ';', '-') + "."
                 label.text = (listOf(short) + rest).joinToString("\n")
+                if (selected && rest.isEmpty()) {
+                    scheduleMarquee(label, main, state)
+                }
             }
+        }
+    }
+
+    /**
+     * Libellé de barre (titre, touches programmables, indication
+     * centrale) : une seule ligne toujours, hauteur contenue.
+     * Sans cela « OK : ouvrir » / « Choisir » passaient sur deux
+     * lignes à grande police ou taille de textes Très grande et
+     * la barre du bas gonflait. Police réduite mesurée sur la
+     * largeur réelle allouée (plancher 60 %, lisible), jamais de
+     * troncature sauvage : les libellés de barre sont courts.
+     */
+    fun barLabel(label: TextView): TextView {
+        label.setSingleLine(true)
+        label.maxLines = 1
+        label.ellipsize = null
+        label.setLineSpacing(0f, 1.0f)
+        label.setPadding(
+            label.paddingLeft, dp(label.context, 1),
+            label.paddingRight, dp(label.context, 1)
+        )
+        baseSize(label)
+        label.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            if (right - left > 0) fitBarLabel(label)
+        }
+        return label
+    }
+
+    /** Réajuste un libellé de barre après changement de texte. */
+    fun fitBarLabel(label: TextView) {
+        val widthPx = label.width - label.paddingLeft - label.paddingRight
+        if (widthPx <= 0) return
+        val base = baseSize(label)
+        setSizePx(label, base)
+        val measured = label.paint.measureText(label.text.toString())
+        if (measured > widthPx && measured > 0f) {
+            val scale = (widthPx / measured).coerceAtLeast(0.60f)
+            setSizePx(label, base * scale)
         }
     }
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
 
-    /** Pastille rouge de notification, à poser en haut à droite d'une icône. */
+    /**
+     * Pastille de notification assortie au thème, à poser en haut à
+     * droite d'une icône. Forme, remplissage, bordure, police et
+     * couleur de texte suivent l'identité du thème (ovale verre
+     * Aero, carré biseauté Rétro Bureau, cercle plat, gel Aqua,
+     * cercle Holo Android natif, rectangle anguleux jaune
+     * Cyberpunk, hexagone rouge NERV, rectangle arrondi bleu
+     * Classic Nokia), en jour comme en nuit. Contraste du compteur
+     * au moins 4,5:1 sur tout le remplissage, vérifié par calcul.
+     */
     fun badgeView(context: Context, count: Int): TextView {
-        return TextView(context).apply {
+        val badge = TextView(context).apply {
             tag = "notification-badge"
-            text = if (count > 99) "99+" else count.toString()
-            setTextColor(
-                if (style == Style.NERV) Color.BLACK else Color.WHITE
-            )
-            textSize = 10f
+            textSize = if (style == Style.WIN95) 9.2f else 10f
             gravity = Gravity.CENTER
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                when {
-                    nightMode -> intArrayOf(
-                        Color.rgb(168, 52, 62), Color.rgb(138, 24, 36)
-                    )
-                    style == Style.NERV -> intArrayOf(NERV_RED, NERV_RED)
-                    style == Style.CYBER -> intArrayOf(
-                        CYBER_RED, CYBER_RED
-                    )
-                    else -> intArrayOf(
-                        Color.rgb(240, 80, 90), Color.rgb(205, 25, 38)
+            includeFontPadding = true
+            typeface = when (style) {
+                Style.WIN95 -> pixelTypeface(context)
+                Style.NERV -> monoBold
+                Style.CYBER -> condensedBold
+                else -> sansBold
+            }
+            paint.isAntiAlias = style != Style.WIN95
+            setTextColor(badgeTextColor())
+            background = BadgeDrawable(context)
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                dp(context, 18), dp(context, 18)
+            ).apply { gravity = Gravity.TOP or Gravity.END }
+        }
+        updateBadge(badge, count)
+        return badge
+    }
+
+    /** Compteur et taille mesurée d'une pastille recyclée. */
+    fun updateBadge(badge: TextView, count: Int) {
+        badge.text = if (count > 99) "99+" else count.toString()
+        badge.visibility = if (count > 0) View.VISIBLE else View.GONE
+        // Mesurée sur son texte réel : à Très grande (ou grande
+        // police système), un diamètre fixe rognerait « 99+ » ;
+        // un compteur à un chiffre reste une pastille compacte.
+        // Marge latérale élargie pour l'hexagone et les coins
+        // coupés, dont les pointes mangent la largeur utile.
+        val sidePad = when (style) {
+            Style.NERV, Style.CYBER -> 12
+            else -> 9
+        }
+        val context = badge.context
+        val width = maxOf(
+            dp(context, 18),
+            badge.paint.measureText(badge.text.toString()).toInt() +
+                dp(context, sidePad)
+        )
+        val fm = badge.paint.fontMetrics
+        val height = maxOf(
+            dp(context, 18),
+            (fm.descent - fm.ascent).toInt() + dp(context, 4)
+        )
+        val params = badge.layoutParams
+        if (params == null || params.width != width ||
+            params.height != height
+        ) {
+            badge.layoutParams =
+                android.widget.FrameLayout.LayoutParams(width, height)
+                    .apply { gravity = Gravity.TOP or Gravity.END }
+        }
+    }
+
+    private fun badgeTextColor(): Int = when {
+        nightMode && style == Style.NERV -> Color.WHITE
+        style == Style.NATIVE && !nightMode -> Color.BLACK
+        style == Style.CYBER || style == Style.NERV -> Color.BLACK
+        else -> Color.WHITE
+    }
+
+    /** Dessin de la pastille selon le thème courant, jour et nuit. */
+    private class BadgeDrawable(context: Context) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        private val density = context.resources.displayMetrics.density
+
+        private fun shapePath(b: Rect): Path {
+            val left = b.left.toFloat(); val top = b.top.toFloat()
+            val right = b.right.toFloat(); val bottom = b.bottom.toFloat()
+            val w = b.width().toFloat(); val h = b.height().toFloat()
+            return when (SymbianUi.style) {
+                Style.WIN95 -> Path().apply {
+                    addRect(left, top, right, bottom, Path.Direction.CW)
+                }
+                Style.NOKIA -> Path().apply {
+                    addRoundRect(
+                        android.graphics.RectF(left, top, right, bottom),
+                        4f * density, 4f * density, Path.Direction.CW
                     )
                 }
-            ).apply {
-                shape = if (style == Style.NERV || style == Style.CYBER) GradientDrawable.RECTANGLE else GradientDrawable.OVAL
-                setDither(true)
-                setStroke(
-                    dp(context, 1),
-                    when {
-                        nightMode -> 0xFFD8DEE4.toInt()
-                        style == Style.CYBER -> CYBER_YELLOW
-                        style == Style.NERV -> NERV_ORANGE
-                        else -> Color.WHITE
+                Style.CYBER -> {
+                    val cut = minOf(5f * density, w / 4f, h / 2f)
+                    Path().apply {
+                        moveTo(left + cut, top)
+                        lineTo(right, top)
+                        lineTo(right, bottom - cut)
+                        lineTo(right - cut, bottom)
+                        lineTo(left, bottom)
+                        lineTo(left, top + cut)
+                        close()
                     }
-                )
+                }
+                Style.NERV -> {
+                    // Hexagone pointes latérales, esprit des
+                    // panneaux d'alerte des images de référence.
+                    val inset = minOf(w * 0.22f, h * 0.45f)
+                    Path().apply {
+                        moveTo(left + inset, top)
+                        lineTo(right - inset, top)
+                        lineTo(right, top + h / 2f)
+                        lineTo(right - inset, bottom)
+                        lineTo(left + inset, bottom)
+                        lineTo(left, top + h / 2f)
+                        close()
+                    }
+                }
+                else -> Path().apply {
+                    addOval(
+                        android.graphics.RectF(left, top, right, bottom),
+                        Path.Direction.CW
+                    )
+                }
             }
-            // Pastille mesurée sur son texte : à Très grande (ou
-            // grande police système), un diamètre fixe rognerait
-            // « 99+ ». Minimum historique 18 dp.
-            val textWidth = paint.measureText("99+").toInt()
-            val size = maxOf(dp(context, 18), textWidth + dp(context, 6))
-            layoutParams = android.widget.FrameLayout.LayoutParams(size, size).apply {
-                gravity = Gravity.TOP or Gravity.END
-            }
-            visibility = if (count > 0) View.VISIBLE else View.GONE
         }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            if (b.width() <= 0 || b.height() <= 0) return
+            val night = SymbianUi.nightMode
+            val fills = when {
+                night -> when (SymbianUi.style) {
+                    Style.WIN95 -> intArrayOf(0xFF101E42.toInt(), 0xFF101E42.toInt())
+                    Style.FLAT -> intArrayOf(0xFFA51F24.toInt(), 0xFFA51F24.toInt())
+                    Style.MAC -> intArrayOf(0xFF2E6FD8.toInt(), 0xFF174A8F.toInt())
+                    Style.NATIVE -> intArrayOf(0xFF005B7A.toInt(), 0xFF005B7A.toInt())
+                    Style.CYBER -> intArrayOf(0xFFD8C90A.toInt(), 0xFFD8C90A.toInt())
+                    Style.NERV -> intArrayOf(0xFFB01212.toInt(), 0xFFB01212.toInt())
+                    Style.NOKIA -> intArrayOf(0xFF145A9E.toInt(), 0xFF062A5E.toInt())
+                    Style.AERO -> intArrayOf(0xFFA8343E.toInt(), 0xFF7A1420.toInt())
+                }
+                else -> when (SymbianUi.style) {
+                    Style.WIN95 -> intArrayOf(0xFFC00000.toInt(), 0xFFC00000.toInt())
+                    Style.FLAT -> intArrayOf(0xFFD32F2F.toInt(), 0xFFD32F2F.toInt())
+                    Style.MAC -> intArrayOf(0xFFD63A30.toInt(), 0xFFA31515.toInt())
+                    Style.NATIVE -> intArrayOf(0xFF33B5E5.toInt(), 0xFF33B5E5.toInt())
+                    Style.CYBER -> intArrayOf(0xFFFCEE0A.toInt(), 0xFFFCEE0A.toInt())
+                    Style.NERV -> intArrayOf(0xFFFF1E1E.toInt(), 0xFFFF1E1E.toInt())
+                    Style.NOKIA -> intArrayOf(0xFF1B74C9.toInt(), 0xFF0B4A96.toInt())
+                    Style.AERO -> intArrayOf(0xFFD32F2F.toInt(), 0xFFA31515.toInt())
+                }
+            }
+            val border = when {
+                night -> when (SymbianUi.style) {
+                    Style.WIN95 -> 0xFF8A97A3.toInt()
+                    Style.MAC -> 0xFFB9D2EE.toInt()
+                    Style.NATIVE -> 0xFF33B5E5.toInt()
+                    Style.CYBER -> 0xFF00A8B5.toInt()
+                    Style.NERV -> NERV_ORANGE_DIM
+                    Style.NOKIA -> 0xFFBFE2FF.toInt()
+                    else -> 0xFFD8DEE4.toInt()
+                }
+                else -> when (SymbianUi.style) {
+                    Style.WIN95 -> Color.WHITE
+                    Style.FLAT -> Color.WHITE
+                    Style.NATIVE -> 0xFF0B3D4F.toInt()
+                    Style.CYBER -> CYBER_CYAN
+                    Style.NERV -> NERV_ORANGE
+                    else -> Color.WHITE
+                }
+            }
+            val shape = shapePath(b)
+            // Cyberpunk : décalage rouge derrière le jaune, comme
+            // les cadres décalés du thème.
+            if (SymbianUi.style == Style.CYBER) {
+                canvas.save()
+                canvas.translate(1.5f * density, 1.5f * density)
+                paint.style = Paint.Style.FILL
+                paint.shader = null
+                paint.color = if (night) 0xFF8F0022.toInt() else CYBER_RED
+                canvas.drawPath(shape, paint)
+                canvas.restore()
+            }
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(
+                0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
+                fills, null, Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(shape, paint)
+            paint.shader = null
+            // Reflet gel/verre sur la moitié haute, Aero et Aqua.
+            if (SymbianUi.style == Style.AERO ||
+                SymbianUi.style == Style.MAC
+            ) {
+                canvas.save()
+                canvas.clipPath(shape)
+                paint.shader = LinearGradient(
+                    0f, b.top.toFloat(),
+                    0f, b.top + b.height() * 0.55f,
+                    intArrayOf(
+                        if (night) 0x38FFFFFF else 0x59FFFFFF,
+                        0x00FFFFFF
+                    ),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(
+                    b.left.toFloat(), b.top.toFloat(),
+                    b.right.toFloat(), b.top + b.height() * 0.55f, paint
+                )
+                paint.shader = null
+                canvas.restore()
+            }
+            // Bordure rentrée de sa demi-épaisseur : jamais rognée
+            // par les bornes de la vue.
+            val strokeWidth = when (SymbianUi.style) {
+                Style.WIN95 -> 2f * density
+                Style.CYBER, Style.NERV -> 1.5f * density
+                else -> 1.25f * density
+            }
+            canvas.save()
+            canvas.translate(0f, 0f)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = strokeWidth
+            paint.color = border
+            val inset = strokeWidth / 2f
+            val inner = Rect(
+                (b.left + inset).toInt(), (b.top + inset).toInt(),
+                (b.right - inset).toInt(), (b.bottom - inset).toInt()
+            )
+            canvas.drawPath(shapePath(inner), paint)
+            // Rétro Bureau : liseré intérieur sombre, biseau.
+            if (SymbianUi.style == Style.WIN95) {
+                paint.strokeWidth = 1f * density
+                paint.color = if (night) 0xFF050A18.toInt() else Color.BLACK
+                val inner2 = Rect(
+                    b.left + (2.5f * density).toInt(),
+                    b.top + (2.5f * density).toInt(),
+                    b.right - (2.5f * density).toInt(),
+                    b.bottom - (2.5f * density).toInt()
+                )
+                canvas.drawPath(shapePath(inner2), paint)
+            }
+            canvas.restore()
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        override fun onBoundsChange(bounds: Rect) { invalidateSelf() }
     }
 
     fun text(
@@ -1665,9 +2024,13 @@ object SymbianUi {
             setDither(true)
             setColor(0x2E000000)
         }
+        // Corps centré dans ses bornes (insets haut/bas égaux) :
+        // l'ancien corps décalé de 3 px vers le haut donnait des
+        // boutons et panneaux visuellement mal placés dans leur
+        // cellule. Seule l'ombre descend, d'1 px.
         return LayerDrawable(arrayOf(shadow, drawable)).apply {
-            setLayerInset(0, 2, 3, 2, 0)
-            setLayerInset(1, 0, 0, 0, 3)
+            setLayerInset(0, 2, 2, 2, 0)
+            setLayerInset(1, 1, 1, 1, 1)
         }
     }
 
@@ -1693,7 +2056,7 @@ object SymbianUi {
         Style.WIN95 -> BevelDrawable(barColors[0])
         Style.NATIVE -> gradientDrawable(barColors, 0f, 0xFF2A2A2A.toInt())
         Style.CYBER -> AngledDrawable(barColors, Color.BLACK, CYBER_RED, 10f, scanlines = true)
-        Style.NERV -> AngledDrawable(barColors, NERV_ORANGE, NERV_GREEN, 6f, scanlines = true)
+        Style.NERV -> AngledDrawable(barColors, NERV_ORANGE, NERV_RED, 6f, scanlines = true)
         Style.FLAT -> gradientDrawable(barColors, 0f)
         Style.MAC -> GlassDrawable(barColors, 0f, 0xFF8A949E.toInt(), pinstripe = true)
         Style.AERO -> GlassDrawable(barColors, 0f, 0x99FFFFFF.toInt())
@@ -1738,8 +2101,8 @@ object SymbianUi {
             )
             Style.NERV -> AngledDrawable(
                 colors,
-                if (focused) NERV_ORANGE else NERV_GREEN_DIM,
-                if (focused) NERV_GREEN else NERV_ORANGE_DIM,
+                if (focused) NERV_ORANGE else NERV_RED_DIM,
+                if (focused) NERV_RED else NERV_ORANGE_DIM,
                 6f, scanlines = true
             )
             Style.FLAT -> gradientDrawable(
@@ -1891,8 +2254,8 @@ object SymbianUi {
                 Color.BLACK, 6f, scanlines = true
             )
             on -> AngledDrawable(
-                intArrayOf(0xFF0C0C0A.toInt(), 0xFF0C0C0A.toInt()),
-                NERV_GREEN, NERV_GREEN, 6f, scanlines = true
+                intArrayOf(0xFF2A0606.toInt(), 0xFF140505.toInt()),
+                NERV_RED, NERV_ORANGE, 6f, scanlines = true
             )
             else -> AngledDrawable(
                 intArrayOf(0xE60C0C0A.toInt(), 0xE6000000.toInt()),
@@ -1929,10 +2292,23 @@ object SymbianUi {
         sig = sig * 31 + style.ordinal
         sig = sig * 31 + unselectedColor
         sig = sig * 31 + SELECTED_TEXT
+        sig = sig * 31 + SELECTED_TEXT_DIM
         sig = sig * 31 + TEXT_DIM
-        if (highlightState[view] == sig) return
-        highlightState[view] = sig
-        view.background = itemDrawable(selected)
+        sig = sig * 31 + selectionColors[0]
+        sig = sig * 31 + selectionColors[1]
+        sig = sig * 31 + HIGHLIGHT_BORDER
+        sig = sig * 31 + if (nightMode) 1 else 0
+        // Le cache ne saute que la recréation du drawable, jamais la
+        // couleur du texte : un libellé recyclé ou créé avant le
+        // dernier calcul de palette gardait sinon son ancienne
+        // couleur (blanc sur sélection crème, photo du 30 décembre,
+        // première application invisible sur tous les thèmes).
+        // L'arbre d'une cellule ou d'une ligne est petit, le
+        // parcours à chaque touche reste négligeable.
+        if (highlightState[view] != sig) {
+            highlightState[view] = sig
+            view.background = itemDrawable(selected)
+        }
         fun apply(v: android.view.View) {
             if (v is TextView && v.tag != "notification-badge" && v.tag != "theme-keep") {
                 val dim = v.tag == "dim-text"
@@ -1979,20 +2355,8 @@ object SymbianUi {
                 },
                 null, Shader.TileMode.CLAMP
             )
-            if (on && !mac && !SymbianUi.nightMode) {
-                // Halo lumineux façon Frutiger Aero, éteint la nuit
-                paint.shader = null
-                paint.color = 0x5537C93F
-                canvas.drawRoundRect(
-                    b.left - 5f, b.top - 5f, b.right + 5f, b.bottom + 5f,
-                    radius + 5f, radius + 5f, paint
-                )
-                paint.shader = LinearGradient(
-                    0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
-                    intArrayOf(0xFFB6F09C.toInt(), 0xFF37C93F.toInt(), 0xFF0E7A28.toInt()),
-                    null, Shader.TileMode.CLAMP
-                )
-            }
+            // Pas de halo débordant : il décentrait visuellement
+            // l'interrupteur dans sa cellule.
             canvas.drawRoundRect(
                 b.left.toFloat(), b.top.toFloat(),
                 b.right.toFloat(), b.bottom.toFloat(), radius, radius, paint
@@ -2011,10 +2375,11 @@ object SymbianUi {
             )
             // Bouton coulissant
             val knobR = b.height() * 0.42f
-            val knobX = if (on) b.right - knobR - 6f else b.left + knobR + 6f
+            val knobInset = b.height() * 0.08f
+            val knobX = if (on) b.right - knobR - knobInset else b.left + knobR + knobInset
             val knobY = b.centerY().toFloat()
             paint.color = 0x40000000
-            canvas.drawCircle(knobX, knobY + 2f, knobR, paint)
+            canvas.drawCircle(knobX, knobY, knobR, paint)
             paint.shader = LinearGradient(
                 0f, knobY - knobR, 0f, knobY + knobR,
                 if (SymbianUi.nightMode) {
@@ -2037,7 +2402,8 @@ object SymbianUi {
                 paint.textSize = b.height() * 0.44f
                 paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
                 paint.textAlign = Paint.Align.CENTER
-                val labelX = if (on) b.left + b.width() * 0.30f else b.left + b.width() * 0.70f
+                // Texte centré dans la moitié libre, entre bord et bouton.
+                val labelX = if (on) (b.left + knobX - knobR) / 2f else (knobX + knobR + b.right) / 2f
                 val fm = paint.fontMetrics
                 canvas.drawText(
                     if (on) "ON" else "OFF", labelX,
@@ -2045,14 +2411,19 @@ object SymbianUi {
                 )
             }
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = if (selected) 5f else 2.5f
+            paint.strokeWidth = if (selected) 4f else 2f
             paint.color = when {
                 selected -> SymbianUi.PANEL_FOCUSED_TEXT
                 else -> 0xAA10222E.toInt()
             }
+            // Bordure rentrée exactement de sa demi-épaisseur :
+            // symétrique sur les quatre côtés, jamais rognée d'un
+            // côté plus que de l'autre.
+            val inset = paint.strokeWidth / 2f
             canvas.drawRoundRect(
-                b.left + 2f, b.top + 2f, b.right - 2f, b.bottom - 2f,
-                radius, radius, paint
+                b.left + inset, b.top + inset,
+                b.right - inset, b.bottom - inset,
+                radius - inset, radius - inset, paint
             )
         }
         override fun setAlpha(alpha: Int) { paint.alpha = alpha }
@@ -2091,7 +2462,7 @@ object SymbianUi {
                 style == Style.AERO -> intArrayOf(0xFFD8FFB0.toInt(), 0xFF37C93F.toInt(), 0xFF0E7A28.toInt())
                 style == Style.NATIVE -> intArrayOf(0xFF33B5E5.toInt(), 0xFF33B5E5.toInt())
                 style == Style.CYBER -> intArrayOf(CYBER_YELLOW, CYBER_YELLOW)
-                style == Style.NERV -> intArrayOf(NERV_ORANGE, NERV_ORANGE)
+                style == Style.NERV -> intArrayOf(NERV_RED, NERV_RED)
                 style == Style.NOKIA -> intArrayOf(0xFFBFE2FF.toInt(), 0xFF2E8FE0.toInt(), 0xFF0B4A96.toInt())
                 else -> intArrayOf(BLUE_MID, BLUE_MID)
             },
@@ -2362,26 +2733,6 @@ object SymbianUi {
                     }
                     canvas.drawPath(streak, paint)
                 }
-                // Étagère de verre en bas, esprit Dock, et trois
-                // boutons gel abstraits. Dessin original.
-                paint.color = 0x59FFFFFF
-                canvas.drawRoundRect(
-                    width * 0.06f, height * 0.90f,
-                    width * 0.94f, height * 0.965f,
-                    width * 0.04f, width * 0.04f, paint
-                )
-                paint.color = 0x99FFFFFF.toInt()
-                canvas.drawRect(width * 0.06f, height * 0.90f, width * 0.94f, height * 0.90f + 2f, paint)
-                val gel = intArrayOf(0xFFFF5F57.toInt(), 0xFFFFBD2E.toInt(), 0xFF28CA42.toInt())
-                for (i in gel.indices) {
-                    val cx = width * (0.10f + i * 0.075f)
-                    val cy = height * 0.045f
-                    val r = width * 0.026f
-                    paint.color = gel[i]
-                    canvas.drawCircle(cx, cy, r, paint)
-                    paint.color = 0x99FFFFFF.toInt()
-                    canvas.drawCircle(cx - r * 0.35f, cy - r * 0.4f, r * 0.28f, paint)
-                }
                 // Gouttelettes d'eau façon fond Aqua
                 val drops = listOf(
                     Triple(0.2f, 0.3f, 0.035f), Triple(0.78f, 0.24f, 0.05f),
@@ -2524,7 +2875,7 @@ object SymbianUi {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.5f
                 for (ring in 0 until 7) {
-                    paint.color = if (ring % 2 == 0) 0x5520F0FF else 0x3350FF50
+                    paint.color = if (ring % 2 == 0) 0x447DFFB0 else 0x55FF1E1E
                     val wave = Path()
                     var x = 0f
                     while (x <= width) {
@@ -2551,10 +2902,29 @@ object SymbianUi {
                     hex.close()
                     canvas.drawPath(hex, paint)
                 }
-                hexagon(width * 0.78f, height * 0.20f, width * 0.20f, 0x99FF9830.toInt())
-                hexagon(width * 0.78f, height * 0.20f, width * 0.13f, 0x6620F0FF)
-                hexagon(width * 0.16f, height * 0.38f, width * 0.11f, 0x5550FF50)
-                hexagon(width * 0.88f, height * 0.66f, width * 0.09f, 0x44FF9830)
+                // Hexagones rouges pleins, esprit des écrans
+                // d'alerte de référence, dessin original.
+                fun filledHexagon(cx: Float, cy: Float, r: Float, fill: Int) {
+                    paint.style = Paint.Style.FILL
+                    paint.color = fill
+                    val hex = Path()
+                    for (i in 0 until 6) {
+                        val a = Math.toRadians(60.0 * i)
+                        val hx = cx + (kotlin.math.cos(a) * r).toFloat()
+                        val hy = cy + (kotlin.math.sin(a) * r).toFloat()
+                        if (i == 0) hex.moveTo(hx, hy) else hex.lineTo(hx, hy)
+                    }
+                    hex.close()
+                    canvas.drawPath(hex, paint)
+                    paint.style = Paint.Style.STROKE
+                }
+                filledHexagon(width * 0.80f, height * 0.18f, width * 0.19f, 0x66FF1E1E)
+                filledHexagon(width * 0.14f, height * 0.40f, width * 0.11f, 0x4DFF1E1E)
+                filledHexagon(width * 0.88f, height * 0.64f, width * 0.09f, 0x40FF1E1E)
+                hexagon(width * 0.80f, height * 0.18f, width * 0.19f, 0xCCFF1E1E.toInt())
+                hexagon(width * 0.80f, height * 0.18f, width * 0.12f, 0x99FF9830.toInt())
+                hexagon(width * 0.14f, height * 0.40f, width * 0.11f, 0x99FF1E1E.toInt())
+                hexagon(width * 0.88f, height * 0.64f, width * 0.09f, 0x80FF9830.toInt())
                 // Cadre technique fin et repères d'angle.
                 paint.color = 0x66FF9830
                 paint.strokeWidth = 2f
@@ -2572,9 +2942,9 @@ object SymbianUi {
                 var stripe = -2
                 while (stripe < 8) {
                     paint.color = if (stripe % 2 == 0) {
-                        0xCCFF3030.toInt()
+                        0xCCFF1E1E.toInt()
                     } else {
-                        0xCCFF9830.toInt()
+                        0xCC7DFFB0.toInt()
                     }
                     val sx = stripe * width * 0.09f
                     val band = Path().apply {

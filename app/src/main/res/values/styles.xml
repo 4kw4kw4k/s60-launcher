@@ -11,7 +11,7 @@
     <style name="DialogAero" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#123f66</item>
-        <item name="android:textColorPrimary">#d8d8d0</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
         <item name="android:textColorSecondary">#cfe6f5</item>
         <item name="android:colorAccent">#37c93f</item>
         <item name="android:listSelector">#1b5fa8</item>
@@ -21,7 +21,7 @@
     <style name="DialogRetro" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#c0c0c0</item>
-        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:textColorPrimary">@color/dialog_text_dark</item>
         <item name="android:textColorSecondary">#404040</item>
         <item name="android:colorAccent">#000080</item>
         <item name="android:listSelector">#a8b8e0</item>
@@ -31,7 +31,7 @@
     <style name="DialogFlat" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#1b2a38</item>
-        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
         <item name="android:textColorSecondary">#b8c9d6</item>
         <item name="android:colorAccent">#2e9be6</item>
         <item name="android:listSelector">#2e6fd8</item>
@@ -41,7 +41,7 @@
     <style name="DialogAqua" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#e8edf2</item>
-        <item name="android:textColorPrimary">#000000</item>
+        <item name="android:textColorPrimary">@color/dialog_text_dark</item>
         <item name="android:textColorSecondary">#555555</item>
         <item name="android:colorAccent">#2e6fd8</item>
         <item name="android:listSelector">#8fc0e8</item>
@@ -51,7 +51,7 @@
     <style name="DialogNative" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#212121</item>
-        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
         <item name="android:textColorSecondary">#bdbdbd</item>
         <item name="android:textColorHint">#9e9e9e</item>
         <item name="android:colorAccent">#33b5e5</item>
@@ -63,7 +63,7 @@
     <style name="DialogCyberpunk" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#000000</item>
-        <item name="android:textColorPrimary">#f4fbff</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light_selected_dark</item>
         <item name="android:textColorSecondary">#00f0ff</item>
         <item name="android:textColorHint">#8aa0aa</item>
         <item name="android:colorAccent">#fcee0a</item>
@@ -75,7 +75,7 @@
     <style name="DialogNerv" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#000000</item>
-        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light_selected_dark</item>
         <item name="android:textColorSecondary">#50ff50</item>
         <item name="android:textColorHint">#888880</item>
         <item name="android:colorAccent">#ff9830</item>
@@ -83,5 +83,105 @@
         <item name="android:colorControlHighlight">#ff9830</item>
         <item name="android:colorControlActivated">#50ff50</item>
         <item name="android:fontFamily">monospace</item>
+    </style>
+
+    <style name="DialogNokia" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#0a3568</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light_selected_dark</item>
+        <item name="android:textColorSecondary">#cfe6fa</item>
+        <item name="android:colorAccent">#2e8fe0</item>
+        <item name="android:listSelector">#8fc8f5</item>
+        <item name="android:colorControlHighlight">#8fc8f5</item>
+        <item name="android:colorControlActivated">#2e8fe0</item>
+    </style>
+
+    <!-- Variantes nuit : fond sombre, texte clair au repos,
+         selecteur et texte sous le curseur contrastes par theme. -->
+    <style name="DialogAeroNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#08182a</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
+        <item name="android:textColorSecondary">#b9c6d2</item>
+        <item name="android:colorAccent">#37c93f</item>
+        <item name="android:listSelector">#1b5fa8</item>
+        <item name="android:colorControlHighlight">#1b5fa8</item>
+        <item name="android:colorControlActivated">#37c93f</item>
+    </style>
+    <style name="DialogRetroNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#232a31</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
+        <item name="android:textColorSecondary">#b9c6d2</item>
+        <item name="android:colorAccent">#7f9fd0</item>
+        <item name="android:listSelector">#2a3f7a</item>
+        <item name="android:colorControlHighlight">#2a3f7a</item>
+        <item name="android:colorControlActivated">#7f9fd0</item>
+    </style>
+    <style name="DialogFlatNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#101a24</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
+        <item name="android:textColorSecondary">#b8c9d6</item>
+        <item name="android:colorAccent">#2e9be6</item>
+        <item name="android:listSelector">#2e6fd8</item>
+        <item name="android:colorControlHighlight">#2e6fd8</item>
+        <item name="android:colorControlActivated">#2e9be6</item>
+    </style>
+    <style name="DialogAquaNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#1a242e</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
+        <item name="android:textColorSecondary">#b9c6d2</item>
+        <item name="android:colorAccent">#5aa5ec</item>
+        <item name="android:listSelector">#1f5fc0</item>
+        <item name="android:colorControlHighlight">#1f5fc0</item>
+        <item name="android:colorControlActivated">#5aa5ec</item>
+    </style>
+    <style name="DialogNativeNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#121212</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light</item>
+        <item name="android:textColorSecondary">#bdbdbd</item>
+        <item name="android:textColorHint">#9e9e9e</item>
+        <item name="android:colorAccent">#33b5e5</item>
+        <item name="android:listSelector">#005b7a</item>
+        <item name="android:colorControlHighlight">#005b7a</item>
+        <item name="android:colorControlActivated">#99cc00</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="DialogCyberpunkNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light_selected_dark</item>
+        <item name="android:textColorSecondary">#00a8b5</item>
+        <item name="android:textColorHint">#8aa0aa</item>
+        <item name="android:colorAccent">#d8c90a</item>
+        <item name="android:listSelector">#d8c90a</item>
+        <item name="android:colorControlHighlight">#d8c90a</item>
+        <item name="android:colorControlActivated">#00a8b5</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
+    <style name="DialogNervNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light_selected_dark</item>
+        <item name="android:textColorSecondary">#30bb30</item>
+        <item name="android:textColorHint">#888880</item>
+        <item name="android:colorAccent">#c87020</item>
+        <item name="android:listSelector">#c87020</item>
+        <item name="android:colorControlHighlight">#c87020</item>
+        <item name="android:colorControlActivated">#30bb30</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
+    <style name="DialogNokiaNight" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#041e42</item>
+        <item name="android:textColorPrimary">@color/dialog_text_light_selected_dark</item>
+        <item name="android:textColorSecondary">#b9c6d2</item>
+        <item name="android:colorAccent">#2e8fe0</item>
+        <item name="android:listSelector">#97a6b2</item>
+        <item name="android:colorControlHighlight">#97a6b2</item>
+        <item name="android:colorControlActivated">#2e8fe0</item>
     </style>
 </resources>

@@ -151,11 +151,11 @@ class DrawerActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        titleText = SymbianUi.text(this, L.s(R.string.app_label), 16f, bold = true)
-        titleBar.addView(titleText)
+        titleText = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.app_label), 16f, bold = true))
+        titleBar.addView(titleText, LinearLayout.LayoutParams(0, -2, 1f))
         SymbianUi.applyBar(titleBar)
         column.addView(titleBar)
 
@@ -202,12 +202,12 @@ class DrawerActivity : S60Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = SymbianUi.barDrawable()
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        val options = SymbianUi.text(this, "Options", 14f, bold = true)
-        val hint = SymbianUi.text(this, L.s(R.string.s_ok_ouvrir), 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER)
-        val back = SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END)
+        val options = SymbianUi.barLabel(SymbianUi.text(this, "Options", 14f, bold = true))
+        val hint = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_ok_ouvrir), 12f, SymbianUi.TEXT_DIM, gravity = Gravity.CENTER))
+        val back = SymbianUi.barLabel(SymbianUi.text(this, L.s(R.string.s_retour), 14f, bold = true, gravity = Gravity.END))
         options.setOnClickListener { showOptionsForSelected() }
         back.setOnClickListener { goBack() }
         softBar.addView(options, LinearLayout.LayoutParams(0, -2, 1f))
@@ -225,6 +225,7 @@ class DrawerActivity : S60Activity() {
         val folders = prefs.folders()
         entries = if (folderId == null) {
             titleText.text = L.s(R.string.app_label)
+            SymbianUi.fitBarLabel(titleText)
             val folderEntries = folders.map { folder ->
                 Entry.FolderEntry(folder, allApps.count { folderMap[it.component] == folder.id })
             }
@@ -234,6 +235,7 @@ class DrawerActivity : S60Activity() {
         } else {
             val folder = folders.firstOrNull { it.id == folderId }
             titleText.text = folder?.name ?: L.s(R.string.s_dossier)
+            SymbianUi.fitBarLabel(titleText)
             allApps.filter { folderMap[it.component] == folderId }.map { Entry.App(it) }
         }
         emptyText.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
@@ -255,7 +257,7 @@ class DrawerActivity : S60Activity() {
             // (SymbianUi.appLabel, gardé contre les redémarrages).
             (child.tag as? Holder)?.let { holder ->
                 if (holder.name.isNotEmpty()) {
-                    SymbianUi.appLabel(holder.label, holder.name, cellWidthDp(), selected)
+                    SymbianUi.appLabel(holder.label, holder.name, cellWidthDp(), selected, scrolling = false)
                 }
             }
             SymbianUi.highlightRow(child, selected)
@@ -833,7 +835,7 @@ class DrawerActivity : S60Activity() {
                 }
                 view.addView(iconWrap)
                 view.addView(label)
-                holder = Holder(icon, label, badge)
+                holder = Holder(icon, iconWrap, label, badge)
                 view.tag = holder
             }
 
@@ -841,8 +843,11 @@ class DrawerActivity : S60Activity() {
             // recyclage, pour suivre les réglages sans vue périmée.
             val iconDp = when (prefs.iconSize) { 0 -> 36; 2 -> 56; else -> 46 }
             holder.icon.layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
+            holder.iconWrap.layoutParams =
+                LinearLayout.LayoutParams(dp(iconDp + 8), dp(iconDp + 4))
             holder.label.textSize = 13f
-            view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 58))
+            holder.label.visibility = View.VISIBLE
+            holder.label.alpha = 1f
 
             when (val entry = entries[position]) {
                 is Entry.App -> {
@@ -850,28 +855,38 @@ class DrawerActivity : S60Activity() {
                     holder.name = entry.app.label
                     SymbianUi.appLabel(
                         holder.label, holder.name, cellWidthDp(),
-                        position == selectedPos
+                        position == selectedPos, scrolling = false
                     )
                     val n = MediaNotificationListener.badgeCounts[entry.app.packageName] ?: 0
-                    holder.badge.text = if (n > 99) "99+" else n.toString()
-                    holder.badge.visibility = if (n > 0) View.VISIBLE else View.GONE
+                    SymbianUi.updateBadge(holder.badge, n)
                 }
                 is Entry.FolderEntry -> {
                     holder.icon.setImageDrawable(folderDrawable())
                     holder.name = "${entry.folder.name} (${entry.count})"
                     SymbianUi.appLabel(
                         holder.label, holder.name, cellWidthDp(),
-                        position == selectedPos
+                        position == selectedPos, scrolling = false
                     )
                     holder.badge.visibility = View.GONE
                 }
             }
+            // Hauteur de cellule depuis la vraie hauteur du libellé :
+            // à grande police / Très grande, l'ancien fixe
+            // (icône + 58 dp) rognait le nom en bas de cellule.
+            val cellHeight = maxOf(
+                dp(iconDp + 58),
+                dp(12 + iconDp + 4 + 3) + holder.label.minHeight
+            )
+            view.layoutParams = AbsListView.LayoutParams(-1, cellHeight)
             SymbianUi.highlightRow(view, position == selectedPos)
             return view
         }
     }
 
-    private class Holder(val icon: ImageView, val label: TextView, val badge: TextView) {
+    private class Holder(
+        val icon: ImageView, val iconWrap: FrameLayout,
+        val label: TextView, val badge: TextView
+    ) {
         /** Nom complet, pour tronquer/défiler sans relire l'entrée. */
         var name: String = ""
     }
