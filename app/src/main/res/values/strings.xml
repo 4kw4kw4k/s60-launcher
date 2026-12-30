@@ -307,6 +307,7 @@
     <string name="s_technologies_et_attributions">"Technologies et attributions"</string>
     <string name="s_telephone">"Téléphone"</string>
     <string name="s_theme">"Thème"</string>
+    <string name="s_theme_classic_nokia">"Classic Nokia"</string>
     <string name="s_torche">"Torche"</string>
     <string name="s_torche_indisponible">"Torche indisponible"</string>
     <string name="s_touche_droite">"Touche droite"</string>
@@ -351,4 +352,26 @@
     <string name="mascot_cat">"Chat"</string>
     <string name="mascot_dog">"Chien"</string>
     <string name="mascot_none">"Aucune"</string>
+    <string name="s_tres_grande">"Très grande"</string>
+    <string name="diag_phone_title">"Diagnostic téléphone"</string>
+    <string name="diag_phone_hint">"1 partager · 2 copier · 3 diagnostic touches · haut/bas défiler"</string>
+    <string name="diag_share">"Partager"</string>
+    <string name="diag_copy">"Copier"</string>
+    <string name="diag_copied">"Rapport copié"</string>
+    <string name="diag_section_device">"Appareil"</string>
+    <string name="diag_section_screen">"Écran"</string>
+    <string name="diag_section_memory">"Mémoire"</string>
+    <string name="diag_section_launcher">"Launcher"</string>
+    <string name="daynight_title">"Mode jour/nuit"</string>
+    <string name="daynight_auto">"Automatique"</string>
+    <string name="daynight_day">"Jour"</string>
+    <string name="daynight_night">"Nuit"</string>
+    <string name="daynight_night_start">"Début de la nuit"</string>
+    <string name="daynight_day_start">"Début du jour"</string>
+    <string name="calendar_title">"Calendrier accueil"</string>
+    <string name="calendar_off">"Désactivé"</string>
+    <string name="calendar_replace_shortcuts">"À la place des raccourcis"</string>
+    <string name="calendar_replace_gauges">"À la place des ressources"</string>
+    <string name="s_ok_calendar">"&lt; OK : aujourd'hui >"</string>
+    <string name="clock_lcd">"LCD sectionnel"</string>
 </resources>

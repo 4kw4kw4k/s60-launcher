@@ -11,7 +11,7 @@
     <style name="DialogAero" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowBackground">#123f66</item>
-        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorPrimary">#d8d8d0</item>
         <item name="android:textColorSecondary">#cfe6f5</item>
         <item name="android:colorAccent">#37c93f</item>
         <item name="android:listSelector">#1b5fa8</item>
@@ -62,14 +62,26 @@
     </style>
     <style name="DialogCyberpunk" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowBackground">#05070a</item>
+        <item name="android:windowBackground">#000000</item>
         <item name="android:textColorPrimary">#f4fbff</item>
-        <item name="android:textColorSecondary">#9be8f2</item>
+        <item name="android:textColorSecondary">#00f0ff</item>
         <item name="android:textColorHint">#8aa0aa</item>
         <item name="android:colorAccent">#fcee0a</item>
         <item name="android:listSelector">#fcee0a</item>
         <item name="android:colorControlHighlight">#fcee0a</item>
-        <item name="android:colorControlActivated">#00e5ff</item>
+        <item name="android:colorControlActivated">#00f0ff</item>
         <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
+    <style name="DialogNerv" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:textColorPrimary">#ffffff</item>
+        <item name="android:textColorSecondary">#50ff50</item>
+        <item name="android:textColorHint">#888880</item>
+        <item name="android:colorAccent">#ff9830</item>
+        <item name="android:listSelector">#ff9830</item>
+        <item name="android:colorControlHighlight">#ff9830</item>
+        <item name="android:colorControlActivated">#50ff50</item>
+        <item name="android:fontFamily">monospace</item>
     </style>
 </resources>

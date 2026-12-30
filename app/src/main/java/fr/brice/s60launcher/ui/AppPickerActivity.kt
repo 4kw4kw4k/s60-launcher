@@ -52,6 +52,10 @@ class AppPickerActivity : S60Activity() {
             finish()
             return
         }
+        if (dayNightChanged()) {
+            recreate()
+            return
+        }
         SymbianUi.applyBrightness(this, prefs)
         if (::list.isInitialized) list.post { list.requestFocus() }
     }

@@ -45,6 +45,7 @@ class SettingsActivity : S60Activity() {
         SymbianUi.refreshTheme(this, prefs)
         appliedTheme = SymbianUi.currentThemeBase()
         appliedStyle = SymbianUi.style
+        selectedPos = intent.getIntExtra(EXTRA_SELECTED_POS, 0)
         buildUi()
     }
 
@@ -57,12 +58,20 @@ class SettingsActivity : S60Activity() {
         }
         SymbianUi.applyBrightness(this, prefs)
         SymbianUi.refreshTheme(this, prefs)
-        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
+        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style ||
+            textSizeChanged() || dayNightChanged()) {
+            intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
             recreate()
             return
         }
         rebuildItems()
         if (::list.isInitialized) list.post { list.requestFocus() }
+    }
+
+    /** Bascule jour/nuit à l'heure : garder la position dans la liste. */
+    override fun onDayNightChanged() {
+        intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
+        recreate()
     }
 
     // Touche Home ou écran système : fermer les réglages pour ne laisser
@@ -157,6 +166,13 @@ class SettingsActivity : S60Activity() {
         items = listOf(
             Item(L.s(R.string.language_title), languageLabel()) { chooseLanguage() },
             Item(L.s(R.string.s_theme), themeLabel()) { chooseTheme() },
+            Item(L.s(R.string.daynight_title), dayNightLabel()) { chooseDayNight() },
+            Item(L.s(R.string.daynight_night_start), DayNight.format(prefs.nightStartMinutes)) {
+                chooseDayNightTime(night = true)
+            },
+            Item(L.s(R.string.daynight_day_start), DayNight.format(prefs.dayStartMinutes)) {
+                chooseDayNightTime(night = false)
+            },
             Item(L.s(R.string.s_fond_d_ecran), wallpaperModeLabel()) { chooseWallpaper() },
             Item(L.s(R.string.s_fond_depuis_la_galerie), L.s(R.string.s_choisir_une_image)) { pickWallpaperImage() },
             Item(L.s(R.string.s_cadrage_du_fond), wallpaperFitLabel()) { chooseWallpaperFit() },
@@ -187,11 +203,7 @@ class SettingsActivity : S60Activity() {
                     prefs.iconSize = listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande)).indexOf(it); rebuildItems()
                 }
             },
-            Item(L.s(R.string.s_taille_des_textes), sizeLabel(prefs.textSize)) {
-                chooseFrom(L.s(R.string.s_taille_des_textes), listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande))) {
-                    prefs.textSize = listOf(L.s(R.string.s_petite), L.s(R.string.s_normale), L.s(R.string.s_grande)).indexOf(it); rebuildItems()
-                }
-            },
+            Item(L.s(R.string.s_taille_des_textes), textSizeLabel()) { chooseTextSize() },
             Item(L.s(R.string.s_format_de_l_heure), if (prefs.clock24) L.s(R.string.s_24_h) else "12 h") {
                 chooseFrom(L.s(R.string.s_format_de_l_heure), listOf(L.s(R.string.s_24_h), "12 h")) {
                     prefs.clock24 = it == L.s(R.string.s_24_h); rebuildItems()
@@ -199,8 +211,11 @@ class SettingsActivity : S60Activity() {
             },
             Item(
                 L.s(R.string.clock_style_title),
-                if (prefs.clockAnalog) L.s(R.string.clock_analog)
-                else L.s(R.string.clock_digital)
+                when (prefs.clockStyle) {
+                    1 -> L.s(R.string.clock_analog)
+                    2 -> L.s(R.string.clock_lcd)
+                    else -> L.s(R.string.clock_digital)
+                }
             ) { chooseClockStyle() },
             Item(L.s(R.string.s_boutons_de_raccourcis), toggleShortcutsLabel()) {
                 chooseToggleShortcuts()
@@ -217,6 +232,9 @@ class SettingsActivity : S60Activity() {
                     prefs.togglesAboveMusic = it == L.s(R.string.s_au_dessus_de_la_musique)
                     rebuildItems()
                 }
+            },
+            Item(L.s(R.string.calendar_title), calendarLabel()) {
+                chooseHomeCalendar()
             },
             Item(L.s(R.string.s_afficher_la_meteo), yesNo(prefs.showWeather)) {
                 prefs.showWeather = !prefs.showWeather; rebuildItems()
@@ -260,6 +278,13 @@ class SettingsActivity : S60Activity() {
             Item(L.s(R.string.s_aide_touches_physiques), "") { showHelp() },
             Item(L.s(R.string.s_diag_touches_titre), L.s(R.string.s_diag_touches_valeur)) {
                 Keys.showDiagnostic(this)
+            },
+            Item(
+                L.s(R.string.diag_phone_title),
+                android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+            ) {
+                leavingForInternalScreen = true
+                startActivity(Intent(this, DiagnosticActivity::class.java))
             },
             Item(L.s(R.string.s_a_propos), "S60 Launcher " + appVersion()) { showAbout() },
             Item(L.s(R.string.s_licences_open_source), L.s(R.string.s_technologies_et_attributions)) { showLicenses() }
@@ -440,13 +465,16 @@ class SettingsActivity : S60Activity() {
             .show()
     }
 
-    /** Horloge digitale (défaut) ou analogique, effet au retour accueil. */
+    /** Horloge digitale, analogique ou LCD sectionnel, effet au retour accueil. */
     private fun chooseClockStyle() {
-        val labels = arrayOf(L.s(R.string.clock_digital), L.s(R.string.clock_analog))
+        val labels = arrayOf(
+            L.s(R.string.clock_digital), L.s(R.string.clock_analog),
+            L.s(R.string.clock_lcd)
+        )
         SymbianUi.alert(this)
             .setTitle(L.s(R.string.clock_style_title))
-            .setSingleChoiceItems(labels, if (prefs.clockAnalog) 1 else 0) { dialog, which ->
-                prefs.clockAnalog = which == 1
+            .setSingleChoiceItems(labels, prefs.clockStyle) { dialog, which ->
+                prefs.clockStyle = which
                 dialog.dismiss()
                 rebuildItems()
             }
@@ -476,17 +504,49 @@ class SettingsActivity : S60Activity() {
             .show()
     }
 
+    private fun textSizeLabel(): String = when (prefs.textSize) {
+        0 -> L.s(R.string.s_petite)
+        2 -> L.s(R.string.s_grande)
+        3 -> L.s(R.string.s_tres_grande)
+        else -> L.s(R.string.s_normale)
+    }
+
+    /**
+     * Taille des textes partout (fontScale du contexte, voir
+     * UiDensity) : effet immédiat, écran reconstruit à la même
+     * position. Normale = rendu historique inchangé ; Grande et
+     * Très grande compensent un écran 480 px à fontScale système 1,0
+     * type Kyocera, sans toucher à la mise en page.
+     */
+    private fun chooseTextSize() {
+        val labels = arrayOf(
+            L.s(R.string.s_petite), L.s(R.string.s_normale),
+            L.s(R.string.s_grande), L.s(R.string.s_tres_grande)
+        )
+        SymbianUi.alert(this)
+            .setTitle(L.s(R.string.s_taille_des_textes))
+            .setSingleChoiceItems(labels, prefs.textSize) { dialog, which ->
+                prefs.textSize = which
+                dialog.dismiss()
+                intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
+                recreate()
+            }
+            .show()
+    }
+
     private fun themeLabel(): String = when (prefs.themeStyle) {
         1 -> L.s(R.string.s_retro_bureau)
         2 -> "Flat Design"
         3 -> "Aqua"
         4 -> L.s(R.string.s_android_natif)
         5 -> "Cyberpunk"
+        6 -> "NERV"
+        7 -> L.s(R.string.s_theme_classic_nokia)
         else -> "Frutiger Aero"
     }
 
     private fun chooseTheme() {
-        val labels = arrayOf("Frutiger Aero", L.s(R.string.s_retro_bureau), "Flat Design", "Aqua", L.s(R.string.s_android_natif), "Cyberpunk")
+        val labels = arrayOf("Frutiger Aero", L.s(R.string.s_retro_bureau), "Flat Design", "Aqua", L.s(R.string.s_android_natif), "Cyberpunk", "NERV", L.s(R.string.s_theme_classic_nokia))
         SymbianUi.alert(this)
             .setTitle(L.s(R.string.s_theme))
             .setSingleChoiceItems(labels, prefs.themeStyle) { dialog, which ->
@@ -498,6 +558,87 @@ class SettingsActivity : S60Activity() {
                 dialog.dismiss()
                 SymbianUi.refreshTheme(this, prefs)
                 recreate()
+            }
+            .show()
+    }
+
+    private fun dayNightLabel(): String {
+        val mode = when (prefs.dayNightMode) {
+            DayNight.MODE_DAY -> L.s(R.string.daynight_day)
+            DayNight.MODE_NIGHT -> L.s(R.string.daynight_night)
+            else -> L.s(R.string.daynight_auto)
+        }
+        if (prefs.dayNightMode != DayNight.MODE_AUTO) return mode
+        val effective = if (DayNight.isNight(prefs)) {
+            L.s(R.string.daynight_night)
+        } else {
+            L.s(R.string.daynight_day)
+        }
+        return mode + " · " + effective
+    }
+
+    /** Mode jour/nuit : automatique, jour ou nuit, effet immédiat. */
+    private fun chooseDayNight() {
+        val labels = arrayOf(
+            L.s(R.string.daynight_auto), L.s(R.string.daynight_day),
+            L.s(R.string.daynight_night)
+        )
+        SymbianUi.alert(this)
+            .setTitle(L.s(R.string.daynight_title))
+            .setSingleChoiceItems(labels, prefs.dayNightMode) { dialog, which ->
+                prefs.dayNightMode = which
+                dialog.dismiss()
+                intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
+                recreate()
+            }
+            .show()
+    }
+
+    /**
+     * Heure de début de nuit ou de jour, par pas de 30 minutes,
+     * liste navigable aux flèches. Effet immédiat : si l'heure
+     * choisie fait basculer le mode automatique, l'écran se
+     * reconstruit dans la nouvelle palette.
+     */
+    private fun chooseDayNightTime(night: Boolean) {
+        val current = if (night) prefs.nightStartMinutes else prefs.dayStartMinutes
+        val labels = (0 until 48).map { DayNight.format(it * 30) }.toTypedArray()
+        SymbianUi.alert(this)
+            .setTitle(
+                L.s(
+                    if (night) R.string.daynight_night_start
+                    else R.string.daynight_day_start
+                )
+            )
+            .setSingleChoiceItems(labels, (current / 30).coerceIn(0, 47)) { dialog, which ->
+                if (night) prefs.nightStartMinutes = which * 30
+                else prefs.dayStartMinutes = which * 30
+                dialog.dismiss()
+                intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
+                recreate()
+            }
+            .show()
+    }
+
+    private fun calendarLabel(): String = when (prefs.homeCalendar) {
+        1 -> L.s(R.string.calendar_replace_shortcuts)
+        2 -> L.s(R.string.calendar_replace_gauges)
+        else -> L.s(R.string.calendar_off)
+    }
+
+    /** Calendrier accueil : désactivé, ou à la place d'une zone. */
+    private fun chooseHomeCalendar() {
+        val labels = arrayOf(
+            L.s(R.string.calendar_off),
+            L.s(R.string.calendar_replace_shortcuts),
+            L.s(R.string.calendar_replace_gauges)
+        )
+        SymbianUi.alert(this)
+            .setTitle(L.s(R.string.calendar_title))
+            .setSingleChoiceItems(labels, prefs.homeCalendar) { dialog, which ->
+                prefs.homeCalendar = which
+                dialog.dismiss()
+                rebuildItems()
             }
             .show()
     }
@@ -1103,11 +1244,13 @@ class SettingsActivity : S60Activity() {
                 setPadding(dp(10), dp(11), dp(10), dp(11))
                 addView(SymbianUi.text(this@SettingsActivity, "", 15f).apply {
                     layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                    maxLines = 1
+                    // Deux lignes libres : à Très grande, un libellé
+                    // entier vaut mieux qu'un libellé rogné.
+                    maxLines = 2
                 })
                 addView(
                     SymbianUi.text(this@SettingsActivity, "", 13f, SymbianUi.TEXT_DIM, gravity = Gravity.END)
-                        .apply { maxLines = 1 }
+                        .apply { maxLines = 2 }
                 )
             }
             (row.getChildAt(0) as TextView).text = item.title
@@ -1125,6 +1268,7 @@ class SettingsActivity : S60Activity() {
         private const val REQUEST_LOCATION = 44
         private const val MAX_WALLPAPER_BYTES = 32L * 1024 * 1024
         private const val REQUEST_HOME_ROLE = 43
+        private const val EXTRA_SELECTED_POS = "selectedPos"
     }
 }
 

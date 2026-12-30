@@ -82,7 +82,8 @@ class GaugeView(context: Context, private val kind: GaugeKind) : View(context) {
                 else -> when (SymbianUi.style) {
                     SymbianUi.Style.WIN95 -> 0xFF000080.toInt()
                     SymbianUi.Style.MAC -> 0xFF2E6FD8.toInt()
-                    SymbianUi.Style.CYBER -> 0xFF00E5FF.toInt()
+                    SymbianUi.Style.CYBER -> SymbianUi.CYBER_CYAN
+                    SymbianUi.Style.NERV -> SymbianUi.NERV_GREEN
                     // Arc visible même si la palette dérivée du fond
                     // donne un panneau de même teinte claire.
                     else -> if (

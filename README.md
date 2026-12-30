@@ -19,7 +19,7 @@ on a KYOCERA KYY31 (Android 10). Thanks!
   <img src="docs/screenshots/about.jpg" alt="About" width="240">
 </p>
 
-Current version: **1.7.49** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
+Current version: **1.7.51** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
 
 ## Features
@@ -33,18 +33,34 @@ no native code, one universal APK · package `fr.brice.s60launcher`
   pressing **0** on the home screen opens a key diagnostic showing
   exactly what your phone sends.
 - **S60-style home screen.** Status bar (carrier, network type, battery,
-  notifications), digital or analogue clock (Settings > Clock, drawn in
-  the active theme's style), date, Active Standby-style favourites row,
+  notifications), digital, analogue or segmented LCD clock (Settings > Clock,
+  drawn in the active theme's style; segments drawn in-house), date, Active Standby-style favourites row,
   music panel, and configurable soft key labels.
 - **App menu.** Grid (3–5 columns), alphabetical order or custom order,
   folders, favourites, per-app custom icons, and app info. Long-press OK
   (or Menu) for options, including **Uninstall…** with a launcher
   confirmation (Cancel focused by default) followed by the system one.
   System apps and the launcher itself are protected.
-- **Six themes.** Frutiger Aero, Retro Desktop, Flat Design, Aqua, a
-  native Android look and Cyberpunk (dark neon, angled panels, original
-  artwork, no game assets). No Material You, no giant widgets, no rounded cards
-  everywhere.
+- **Eight themes.** Frutiger Aero (frosted glass, Aurora ribbons),
+  Retro Desktop, Flat Design, Aqua (brushed metal, blue gel selection),
+  a native Android look, Cyberpunk (bright yellow, black, cyan, cut
+  corners), NERV (true black, orange selection, red alert accents,
+  green terminal text, hexagons and diagonal alert stripes) and
+  Classic Nokia (blue S60 gradient, dark panels, pale selection).
+  All artwork is original, no franchise assets, logos or fonts.
+  No Material You, no giant widgets, no rounded cards everywhere.
+- **Home calendar.** Settings > Home calendar: Off (default), instead
+  of the shortcut buttons, or instead of the resource gauges. Compact
+  current month, Monday first, today highlighted, left/right change
+  month and OK returns to today when the calendar zone is selected.
+  Dates only: no calendar permission, no personal events.
+- **Day/night mode.** Settings > Day/night mode: Automatic
+  (default, night 22:00–07:00, both hours adjustable), Day or
+  Night. In automatic the launcher switches at the set hour
+  without a manual restart; at night every theme is darkened
+  coherently, the wallpaper is dimmed but kept, text stays
+  readable and the window brightness is capped when it follows
+  the system.
 - **Wallpapers.** Theme-generated retro background, solid colour, gallery
   image (JPG/PNG/WebP, EXIF rotation respected) or the system wallpaper,
   with fill/fit/centre framing. Text over the wallpaper adapts
@@ -71,6 +87,14 @@ no native code, one universal APK · package `fr.brice.s60launcher`
 - **Optional sprite mascot (cat or dog).** A little grey cat or orange dog
   wanders around the home screen (Settings > Mascot). It never walks
   over the music panel or the clock, and it can be turned off.
+- **Text size and phone diagnostic.** Settings > Text size: Small,
+  Normal (default), Large or Extra large, applied everywhere, for
+  phones where the same layout reads smaller. Settings > Phone
+  diagnostic shows model, Android/API, ABI, resolution, system and
+  effective density, font scale, RAM and storage, read-only, with
+  share and copy for tester reports. The layout itself does not
+  depend on the system DPI override: the effective density is
+  recalculated from the real screen width.
 - **Light on resources.** Designed for 1 GB of RAM: no WebView, no
   AndroidX, no third-party libraries, no permanent service, no wake locks.
 

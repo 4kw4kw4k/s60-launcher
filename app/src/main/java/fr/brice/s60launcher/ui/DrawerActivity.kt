@@ -91,7 +91,8 @@ class DrawerActivity : S60Activity() {
         SymbianUi.applyBrightness(this, prefs)
         if (::grid.isInitialized) grid.post { grid.requestFocus() }
         SymbianUi.refreshTheme(this, prefs)
-        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
+        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style ||
+            textSizeChanged() || dayNightChanged()) {
             recreate()
             return
         }
@@ -821,7 +822,7 @@ class DrawerActivity : S60Activity() {
                     })
                     addView(badge)
                 }
-                val labelSp = when (prefs.textSize) { 0 -> 11f; 2 -> 15f; else -> 13f }
+                val labelSp = 13f // base fixe, voir UiDensity
                 val label = SymbianUi.text(
                     this@DrawerActivity, "", labelSp, gravity = Gravity.CENTER
                 ).apply {
@@ -840,7 +841,7 @@ class DrawerActivity : S60Activity() {
             // recyclage, pour suivre les réglages sans vue périmée.
             val iconDp = when (prefs.iconSize) { 0 -> 36; 2 -> 56; else -> 46 }
             holder.icon.layoutParams = FrameLayout.LayoutParams(dp(iconDp), dp(iconDp))
-            holder.label.textSize = when (prefs.textSize) { 0 -> 11f; 2 -> 15f; else -> 13f }
+            holder.label.textSize = 13f
             view.layoutParams = AbsListView.LayoutParams(-1, dp(iconDp + 58))
 
             when (val entry = entries[position]) {

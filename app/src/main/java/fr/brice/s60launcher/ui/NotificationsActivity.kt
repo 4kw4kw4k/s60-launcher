@@ -87,7 +87,8 @@ class NotificationsActivity : S60Activity() {
         SymbianUi.applyBrightness(this, prefs)
         if (::list.isInitialized && currentFocus == null) list.post { list.requestFocus() }
         SymbianUi.refreshTheme(this, prefs)
-        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style) {
+        if (appliedTheme != SymbianUi.currentThemeBase() || appliedStyle != SymbianUi.style ||
+            textSizeChanged() || dayNightChanged()) {
             recreate()
             return
         }

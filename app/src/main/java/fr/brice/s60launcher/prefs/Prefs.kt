@@ -28,6 +28,17 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("clockAnalog", false)
         set(v) = sp.edit().putBoolean("clockAnalog", v).apply()
 
+    /**
+     * Style d'horloge accueil : 0 = digitale, 1 = analogique,
+     * 2 = LCD sectionnel (segments dessinés maison). Migration
+     * depuis l'ancien booléen clockAnalog. En thème NERV, la
+     * digitale s'affiche en LCD sectionnel, identité du thème.
+     */
+    var clockStyle: Int
+        get() = sp.getInt("clockStyle", if (clockAnalog) 1 else 0)
+            .coerceIn(0, 2)
+        set(v) = sp.edit().putInt("clockStyle", v.coerceIn(0, 2)).apply()
+
     var showDate: Boolean
         get() = sp.getBoolean("showDate", true)
         set(v) = sp.edit().putBoolean("showDate", v).apply()
@@ -80,7 +91,7 @@ class Prefs(context: Context) {
         get() = sp.getString("hotspotRouteDiagnostic", "") ?: ""
         set(v) = sp.edit().putString("hotspotRouteDiagnostic", v).apply()
 
-    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif, 5 = Cyberpunk. */
+    /** 0 = Frutiger Aero, 1 = Rétro Bureau, 2 = Flat Design, 3 = Aqua, 4 = Android natif, 5 = Cyberpunk, 6 = NERV. */
     /** Luminosité du launcher 10-255, -1 = suivre le système. */
     var brightness: Int
         get() = sp.getInt("brightness", -1).let {
@@ -95,13 +106,13 @@ class Prefs(context: Context) {
             // Migration v1.7.23 : l'ancien thème retiré (5) a été
             // retiré ; basculer proprement sur Frutiger Aero (0) en
             // conservant tous les autres réglages et le fond image.
-            if (stored !in 0..5) {
+            if (stored !in 0..7) {
                 sp.edit().putInt("themeStyle", 0).apply()
                 return 0
             }
             return stored
         }
-        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 5)).apply()
+        set(v) = sp.edit().putInt("themeStyle", v.coerceIn(0, 7)).apply()
 
     var showToggles: Boolean
         get() = sp.getBoolean("showToggles", true)
@@ -202,10 +213,50 @@ class Prefs(context: Context) {
         get() = sp.getInt("iconSize", 1).coerceIn(0, 2)
         set(v) = sp.edit().putInt("iconSize", v.coerceIn(0, 2)).apply()
 
-    /** 0 = petit, 1 = normal, 2 = grand */
+    /**
+     * Taille des textes : 0 = petite, 1 = normale (défaut historique,
+     * rendu inchangé), 2 = grande, 3 = très grande. Appliquée partout
+     * via le fontScale du contexte (voir UiDensity), pas seulement aux
+     * libellés de favoris et de grille comme avant la 1.7.50 : sur un
+     * écran 480 px type Kyocera KYY31, la cible de 540 dp donne une
+     * densité effective de 142 dpi et un fontScale système à 1,0, là
+     * où le Sharp de référence combine 160 dpi et une grande police
+     * système. Le réglage compense sans toucher à la mise en page.
+     */
     var textSize: Int
-        get() = sp.getInt("textSize", 1).coerceIn(0, 2)
-        set(v) = sp.edit().putInt("textSize", v.coerceIn(0, 2)).apply()
+        get() = sp.getInt("textSize", 1).coerceIn(0, 3)
+        set(v) = sp.edit().putInt("textSize", v.coerceIn(0, 3)).apply()
+
+    /**
+     * Mode jour/nuit : 0 = automatique selon l'heure (défaut),
+     * 1 = jour forcé, 2 = nuit forcée. Voir DayNight.
+     */
+    var dayNightMode: Int
+        get() = sp.getInt("dayNightMode", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("dayNightMode", v.coerceIn(0, 2)).apply()
+
+    /** Début de la nuit automatique, minutes depuis minuit (22 h). */
+    var nightStartMinutes: Int
+        get() = sp.getInt("nightStartMinutes", 22 * 60).coerceIn(0, 1439)
+        set(v) = sp.edit()
+            .putInt("nightStartMinutes", v.coerceIn(0, 1439)).apply()
+
+    /** Début du jour automatique, minutes depuis minuit (7 h). */
+    var dayStartMinutes: Int
+        get() = sp.getInt("dayStartMinutes", 7 * 60).coerceIn(0, 1439)
+        set(v) = sp.edit()
+            .putInt("dayStartMinutes", v.coerceIn(0, 1439)).apply()
+
+    /**
+     * Calendrier sur l'accueil : 0 = désactivé (défaut, rendu
+     * historique inchangé), 1 = à la place des boutons de
+     * raccourcis, 2 = à la place des jauges de ressources.
+     * Simple calendrier de dates, aucune permission calendrier
+     * système ni événement personnel.
+     */
+    var homeCalendar: Int
+        get() = sp.getInt("homeCalendar", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("homeCalendar", v.coerceIn(0, 2)).apply()
 
     var leftAction: String
         get() = sp.getString("leftAction", ACTION_MENU) ?: ACTION_MENU
@@ -498,6 +549,9 @@ class Prefs(context: Context) {
         const val ACTION_APP_PREFIX = "app:"
 
         const val MAX_TOGGLES = 5
+
+        /** Facteur de police par niveau de [textSize], borné. */
+        val TEXT_SCALE_FACTORS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f)
 
         /** Catalogue des raccourcis : identifiant -> ressource du libellé. */
         val TOGGLE_CATALOG: List<Pair<String, Int>> = listOf(

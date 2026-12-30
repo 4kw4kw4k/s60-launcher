@@ -307,6 +307,7 @@
     <string name="s_technologies_et_attributions">"Technologies and attributions"</string>
     <string name="s_telephone">"Phone"</string>
     <string name="s_theme">"Theme"</string>
+    <string name="s_theme_classic_nokia">"Classic Nokia"</string>
     <string name="s_torche">"Flashlight"</string>
     <string name="s_torche_indisponible">"Flashlight unavailable"</string>
     <string name="s_touche_droite">"Right key"</string>
@@ -351,4 +352,26 @@
     <string name="mascot_cat">"Cat"</string>
     <string name="mascot_dog">"Dog"</string>
     <string name="mascot_none">"None"</string>
+    <string name="s_tres_grande">"Extra large"</string>
+    <string name="diag_phone_title">"Phone diagnostic"</string>
+    <string name="diag_phone_hint">"1 share · 2 copy · 3 key diagnostic · up/down scroll"</string>
+    <string name="diag_share">"Share"</string>
+    <string name="diag_copy">"Copy"</string>
+    <string name="diag_copied">"Report copied"</string>
+    <string name="diag_section_device">"Device"</string>
+    <string name="diag_section_screen">"Screen"</string>
+    <string name="diag_section_memory">"Memory"</string>
+    <string name="diag_section_launcher">"Launcher"</string>
+    <string name="daynight_title">"Day/night mode"</string>
+    <string name="daynight_auto">"Automatic"</string>
+    <string name="daynight_day">"Day"</string>
+    <string name="daynight_night">"Night"</string>
+    <string name="daynight_night_start">"Night starts"</string>
+    <string name="daynight_day_start">"Day starts"</string>
+    <string name="calendar_title">"Home calendar"</string>
+    <string name="calendar_off">"Off"</string>
+    <string name="calendar_replace_shortcuts">"Instead of shortcuts"</string>
+    <string name="calendar_replace_gauges">"Instead of gauges"</string>
+    <string name="s_ok_calendar">"&lt; OK: today >"</string>
+    <string name="clock_lcd">"Segmented LCD"</string>
 </resources>

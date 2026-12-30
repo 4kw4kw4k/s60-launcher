@@ -33,7 +33,9 @@ import fr.brice.s60launcher.music.MediaNotificationListener
 import fr.brice.s60launcher.music.MusicController
 import fr.brice.s60launcher.music.MusicInfo
 import fr.brice.s60launcher.prefs.Prefs
+import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -43,7 +45,7 @@ import java.util.Locale
  */
 class HomeActivity : S60Activity() {
 
-    private enum class Zone { NOTIFICATIONS, FAVORITES, TOGGLES, MUSIC }
+    private enum class Zone { NOTIFICATIONS, FAVORITES, CALENDAR, TOGGLES, MUSIC }
 
     private lateinit var prefs: Prefs
     private var appliedTheme: Int? = null
@@ -62,6 +64,7 @@ class HomeActivity : S60Activity() {
     private lateinit var batteryText: TextView
     private lateinit var clockText: TextView
     private lateinit var analogClock: AnalogClockView
+    private lateinit var segmentedClock: SegmentedClockView
     private lateinit var dateText: TextView
     private lateinit var weatherBlock: LinearLayout
     private lateinit var weatherTempText: TextView
@@ -76,6 +79,14 @@ class HomeActivity : S60Activity() {
     private lateinit var favoritesRow: LinearLayout
     private lateinit var gaugesRow: LinearLayout
     private lateinit var togglesRow: LinearLayout
+    private lateinit var calendarRow: LinearLayout
+    private lateinit var calendarTitle: TextView
+    private lateinit var calendarGrid: LinearLayout
+    // Mois affiché par le calendrier accueil, en décalage par
+    // rapport au mois courant (flèches gauche/droite, OK = retour
+    // au mois courant). Remis à zéro à chaque retour Home.
+    private var calendarMonthOffset = 0
+    private var calendarSignature = ""
     private val toggleViews = mutableListOf<LinearLayout>()
     private val toggleLabels = mutableListOf<TextView>()
     private val toggleSliders = mutableListOf<View>()
@@ -117,6 +128,8 @@ class HomeActivity : S60Activity() {
     private var cachedNetworkAt = 0L
     private val clockFormat24 = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val clockFormat12 = SimpleDateFormat("h:mm a", Locale.getDefault())
+    private val clockFormat24Sec = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    private val clockFormat12Sec = SimpleDateFormat("h:mm:ss a", Locale.getDefault())
     private fun dateFormat() = SimpleDateFormat(
         when (fr.brice.s60launcher.L.locale().language) {
             "en" -> "EEEE, d MMMM"
@@ -131,12 +144,21 @@ class HomeActivity : S60Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             tickCount++
-            // Horloge sans secondes : seulement au changement de minute.
+            // Horloge LCD sectionnelle : secondes affichées,
+            // rafraîchissement chaque seconde quand elle est
+            // visible ; sinon seulement au changement de minute.
             val minute = (System.currentTimeMillis() / 60000L).toInt()
+            if (::segmentedClock.isInitialized &&
+                segmentedClock.visibility == View.VISIBLE
+            ) {
+                refreshClock()
+            }
             if (minute != lastClockMinute) {
                 lastClockMinute = minute
                 refreshClock()
                 refreshStatus()
+                // Passage de minuit : aujourd'hui et le mois suivent.
+                if (prefs.homeCalendar != 0) refreshCalendar()
             }
             // Pastilles : comparaison de map, quasi gratuite, chaque seconde
             // pour rester réactif à l'arrivée d'un SMS.
@@ -146,7 +168,7 @@ class HomeActivity : S60Activity() {
                 updateFocusUi()
                 refreshStatus()
             }
-            if (prefs.showGauges && tickCount % 5 == 0) refreshGauges()
+            if (prefs.showGauges && prefs.homeCalendar != 2 && tickCount % 5 == 0) refreshGauges()
             // Musique : 2 s en lecture (progression), 20 s sinon
             // (le retour sur l'accueil rafraîchit de toute façon).
             val musicEvery = if (currentMusic?.playing == true) 2 else 20
@@ -203,6 +225,7 @@ class HomeActivity : S60Activity() {
         super.onNewIntent(intent)
         zone = Zone.FAVORITES
         favIndex = 0
+        calendarMonthOffset = 0
         refreshAll()
     }
 
@@ -214,7 +237,8 @@ class HomeActivity : S60Activity() {
         if (appliedTheme != SymbianUi.currentThemeBase() ||
             appliedLanguage != fr.brice.s60launcher.L.locale().language ||
             appliedStyle != SymbianUi.style ||
-            appliedContrast != SymbianUi.homeContrastKey
+            appliedContrast != SymbianUi.homeContrastKey ||
+            textSizeChanged() || dayNightChanged()
         ) {
             recreate()
             return
@@ -377,9 +401,19 @@ class HomeActivity : S60Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(80), dp(80))
             visibility = View.GONE
         }
+        // Horloge LCD sectionnelle (segments dessinés maison) :
+        // choix Réglages > Horloge, et rendu de la digitale en
+        // thème NERV. Taille suivant le réglage taille des textes.
+        segmentedClock = SegmentedClockView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-2, -2)
+            scaleFactor =
+                Prefs.TEXT_SCALE_FACTORS[prefs.textSize.coerceIn(0, 3)]
+            visibility = View.GONE
+        }
         dateText = SymbianUi.text(this, "", 13f, SymbianUi.HOME_TEXT_DIM)
         applyHomeShadow(dateText)
         clockBlock.addView(clockText)
+        clockBlock.addView(segmentedClock)
         clockBlock.addView(analogClock)
         clockBlock.addView(dateText)
         clockRow.addView(clockBlock)
@@ -469,6 +503,36 @@ class HomeActivity : S60Activity() {
         }
         column.addView(togglesRow)
 
+        // Calendrier compact du mois (réglage Calendrier accueil) :
+        // prend la place des raccourcis ou des jauges selon le
+        // réglage, masqué par défaut. Simple calendrier de dates,
+        // aucune permission calendrier système.
+        calendarRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(3), dp(6), dp(4))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(6); rightMargin = dp(6); topMargin = dp(2)
+            }
+            visibility = View.GONE
+            setOnClickListener { onCalendarActivate() }
+        }
+        calendarTitle = SymbianUi.text(
+            this, "", 13f, bold = true, gravity = Gravity.CENTER
+        ).apply {
+            tag = "theme-keep"
+            maxLines = 1
+            setPadding(0, 0, 0, dp(1))
+            setLineSpacing(0f, 1.1f)
+        }
+        calendarGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        calendarRow.addView(calendarTitle)
+        calendarRow.addView(calendarGrid)
+        SymbianUi.applyPanel(calendarRow, false)
+        column.addView(calendarRow)
+
         column.addView(Space(this), LinearLayout.LayoutParams(-1, 0, 1f))
 
         // Panneau musical, resserré à la demande de Brice (v1.7.48,
@@ -555,26 +619,29 @@ class HomeActivity : S60Activity() {
      */
     private fun placeHomeBlock() {
         val aboveMusic = prefs.togglesAboveMusic
+        // Le calendrier remplace une des deux zones du bloc, jamais
+        // les deux : l'autre zone garde sa place et son ordre.
+        val block = when (prefs.homeCalendar) {
+            1 -> listOf(gaugesRow, calendarRow)
+            2 -> listOf(calendarRow, togglesRow)
+            else -> listOf(gaugesRow, togglesRow)
+        }
         homeColumn.removeView(gaugesRow)
         homeColumn.removeView(togglesRow)
-        if (aboveMusic) {
-            val anchor = homeColumn.indexOfChild(musicPanel)
-            homeColumn.addView(gaugesRow, anchor)
-            homeColumn.addView(togglesRow, anchor + 1)
+        homeColumn.removeView(calendarRow)
+        val anchor = if (aboveMusic) {
+            homeColumn.indexOfChild(musicPanel)
         } else {
-            val anchor = homeColumn.indexOfChild(favoritesRow)
-            homeColumn.addView(gaugesRow, anchor + 1)
-            homeColumn.addView(togglesRow, anchor + 2)
+            homeColumn.indexOfChild(favoritesRow) + 1
         }
-        (gaugesRow.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.topMargin = dp(2)
-            lp.bottomMargin = 0
-            gaugesRow.layoutParams = lp
-        }
-        (togglesRow.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            lp.topMargin = dp(3)
-            lp.bottomMargin = if (aboveMusic) dp(4) else 0
-            togglesRow.layoutParams = lp
+        block.forEachIndexed { i, row -> homeColumn.addView(row, anchor + i) }
+        block.forEachIndexed { i, row ->
+            (row.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = if (i == 0) dp(2) else dp(3)
+                lp.bottomMargin =
+                    if (aboveMusic && i == block.size - 1) dp(4) else 0
+                row.layoutParams = lp
+            }
         }
     }
 
@@ -590,34 +657,44 @@ class HomeActivity : S60Activity() {
         // lecteur de musique ni sur la rangée de raccourcis, quelle
         // que soit la position choisie pour celle-ci.
         mascot.post {
+            // Zone libre : l'espace vide central, jamais sur la
+            // musique ni sur le bloc jauges/raccourcis/calendrier,
+            // quelle que soit sa position.
+            val blockRows = listOf(gaugesRow, togglesRow, calendarRow)
+                .filter { it.visibility == View.VISIBLE && it.height > 0 }
             val top: Int
             val bottom: Int
             if (prefs.togglesAboveMusic) {
-                // Bloc descendu : zone libre entre favoris et jauges.
                 top = favoritesRow.bottom
-                bottom = when {
-                    prefs.showGauges && gaugesRow.top > top -> gaugesRow.top
-                    togglesRow.visibility == View.VISIBLE &&
-                        togglesRow.top > top -> togglesRow.top
-                    prefs.showMusic && musicPanel.top > top -> musicPanel.top
-                    else -> softBar.top
-                }
+                bottom = blockRows.minOfOrNull { it.top }
+                    ?.takeIf { it > top }
+                    ?: if (prefs.showMusic && musicPanel.top > top) {
+                        musicPanel.top
+                    } else {
+                        softBar.top
+                    }
             } else {
-                top = when {
-                    togglesRow.visibility == View.VISIBLE -> togglesRow.bottom
-                    prefs.showGauges -> gaugesRow.bottom
-                    else -> favoritesRow.bottom
+                top = blockRows.maxOfOrNull { it.bottom }
+                    ?: favoritesRow.bottom
+                bottom = if (prefs.showMusic && musicPanel.top > top) {
+                    musicPanel.top
+                } else {
+                    softBar.top
                 }
-                bottom = if (prefs.showMusic && musicPanel.top > top) musicPanel.top
-                    else softBar.top
             }
             mascot.setFreeZone(top, bottom)
         }
-        gaugesRow.visibility = if (prefs.showGauges) View.VISIBLE else View.GONE
+        gaugesRow.visibility =
+            if (prefs.showGauges && prefs.homeCalendar != 2) View.VISIBLE
+            else View.GONE
         if (currentToggleIds != prefs.toggleShortcuts()) rebuildToggles()
         togglesRow.visibility =
-            if (prefs.showToggles && currentToggleIds.isNotEmpty()) View.VISIBLE
-            else View.GONE
+            if (prefs.showToggles && currentToggleIds.isNotEmpty() &&
+                prefs.homeCalendar != 1
+            ) View.VISIBLE else View.GONE
+        calendarRow.visibility =
+            if (prefs.homeCalendar != 0) View.VISIBLE else View.GONE
+        if (prefs.homeCalendar != 0) refreshCalendar()
         refreshToggles()
         if (zone !in availableZones()) zone = Zone.FAVORITES
         leftSoftText.text = ActionExecutor.label(this, prefs.leftAction)
@@ -627,7 +704,7 @@ class HomeActivity : S60Activity() {
         loadFavorites(allApps)
         refreshClock()
         refreshStatus()
-        if (prefs.showGauges) refreshGauges()
+        if (prefs.showGauges && prefs.homeCalendar != 2) refreshGauges()
         refreshWeather()
         if (prefs.showMusic) refreshMusic()
         updateFocusUi()
@@ -661,7 +738,9 @@ class HomeActivity : S60Activity() {
         lastFavoritesSignature = signature
         favoritesRow.removeAllViews()
         val iconDp = when (prefs.iconSize) { 0 -> 30; 2 -> 44; else -> 37 }
-        val labelSp = when (prefs.textSize) { 0 -> 10f; 2 -> 13f; else -> 11f }
+        // Base fixe : le réglage taille de texte agit via le
+        // fontScale du contexte (UiDensity), partout à la fois.
+        val labelSp = 11f
         favorites.forEachIndexed { index, entry ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -709,9 +788,135 @@ class HomeActivity : S60Activity() {
 
     private fun availableZones(): List<Zone> {
         val zones = mutableListOf(Zone.NOTIFICATIONS, Zone.FAVORITES)
-        if (prefs.showToggles && currentToggleIds.isNotEmpty()) zones.add(Zone.TOGGLES)
+        // Ordre D-pad = ordre visuel du bloc : le calendrier prend
+        // la place de la zone qu'il remplace.
+        if (prefs.homeCalendar == 2) zones.add(Zone.CALENDAR)
+        if (prefs.showToggles && currentToggleIds.isNotEmpty() &&
+            prefs.homeCalendar != 1
+        ) zones.add(Zone.TOGGLES)
+        if (prefs.homeCalendar == 1) zones.add(Zone.CALENDAR)
         if (prefs.showMusic) zones.add(Zone.MUSIC)
         return zones
+    }
+
+    /**
+     * Calendrier compact du mois affiché : semaine commençant le
+     * lundi, aujourd'hui surligné, en-têtes et titre dans la langue
+     * du launcher. Reconstruit seulement si le mois, le jour, la
+     * langue ou le thème ont changé. Hauteur libre : à très grande
+     * taille de texte, les lignes grandissent sans rogner.
+     */
+    private fun refreshCalendar() {
+        if (!::calendarRow.isInitialized) return
+        val today = Calendar.getInstance()
+        val shown = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            add(Calendar.MONTH, calendarMonthOffset)
+        }
+        val signature = calendarMonthOffset.toString() + "/" +
+            today.get(Calendar.YEAR) + "-" + today.get(Calendar.DAY_OF_YEAR) +
+            "/" + L.locale().language + "/" + SymbianUi.style +
+            "/" + SymbianUi.nightMode + "/" + prefs.textSize
+        if (signature == calendarSignature && calendarGrid.childCount > 0) return
+        calendarSignature = signature
+        val locale = L.locale()
+        val title = SimpleDateFormat("MMMM yyyy", locale).format(shown.time)
+        calendarTitle.text =
+            title.replaceFirstChar { it.titlecase(locale) }
+        calendarTitle.setTextColor(
+            when (SymbianUi.style) {
+                SymbianUi.Style.NERV -> SymbianUi.NERV_ORANGE
+                SymbianUi.Style.CYBER -> SymbianUi.CYBER_YELLOW
+                else -> SymbianUi.PANEL_TEXT
+            }
+        )
+
+        calendarGrid.removeAllViews()
+        // En-têtes lundi..dimanche, formes courtes de la locale.
+        val symbols = DateFormatSymbols(locale).shortWeekdays
+        val order = intArrayOf(
+            Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+            Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY,
+            Calendar.SUNDAY
+        )
+        fun cell(value: String, bold: Boolean, dim: Boolean, isToday: Boolean): TextView =
+            SymbianUi.text(
+                this, value, 11f,
+                when {
+                    isToday -> SymbianUi.SELECTED_TEXT
+                    SymbianUi.style == SymbianUi.Style.CYBER && bold ->
+                        SymbianUi.CYBER_CYAN
+                    SymbianUi.style == SymbianUi.Style.NERV && bold ->
+                        SymbianUi.NERV_GREEN
+                    SymbianUi.style == SymbianUi.Style.NERV && dim ->
+                        SymbianUi.NERV_STEEL_DIM
+                    SymbianUi.style == SymbianUi.Style.NERV ->
+                        SymbianUi.NERV_STEEL
+                    dim -> SymbianUi.TEXT_DIM
+                    else -> SymbianUi.TEXT
+                },
+                bold = bold || isToday, gravity = Gravity.CENTER
+            ).apply {
+                if (SymbianUi.style == SymbianUi.Style.NERV ||
+                    SymbianUi.style == SymbianUi.Style.CYBER) {
+                    tag = "theme-keep"
+                }
+                maxLines = 1
+                setPadding(0, dp(1), 0, dp(1))
+                setLineSpacing(0f, 1.1f)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                if (isToday) {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(SymbianUi.HIGHLIGHT)
+                        cornerRadius =
+                            if (SymbianUi.style == SymbianUi.Style.WIN95 ||
+                                SymbianUi.style == SymbianUi.Style.NERV) 0f
+                            else dp(4).toFloat()
+                    }
+                }
+            }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        order.forEachIndexed { i, day ->
+            header.addView(cell(symbols[day], bold = true, dim = i >= 5, isToday = false))
+        }
+        calendarGrid.addView(header)
+        val firstOffset =
+            (shown.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7
+        val daysInMonth = shown.getActualMaximum(Calendar.DAY_OF_MONTH)
+        val weeks = (firstOffset + daysInMonth + 6) / 7
+        val isCurrentMonth = calendarMonthOffset == 0
+        val todayDay = today.get(Calendar.DAY_OF_MONTH)
+        for (week in 0 until weeks) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (col in 0 until 7) {
+                val day = week * 7 + col - firstOffset + 1
+                if (day in 1..daysInMonth) {
+                    row.addView(
+                        cell(
+                            day.toString(), bold = false, dim = col >= 5,
+                            isToday = isCurrentMonth && day == todayDay
+                        )
+                    )
+                } else {
+                    row.addView(cell("", bold = false, dim = false, isToday = false))
+                }
+            }
+            calendarGrid.addView(row)
+        }
+    }
+
+    /** OK ou tap sur le calendrier : retour au mois courant. */
+    private fun onCalendarActivate() {
+        if (zone == Zone.CALENDAR && calendarMonthOffset != 0) {
+            calendarMonthOffset = 0
+            refreshCalendar()
+        }
+        zone = Zone.CALENDAR
+        updateFocusUi()
     }
 
     private fun defaultFavoriteComponents(): List<String> {
@@ -1461,8 +1666,26 @@ class HomeActivity : S60Activity() {
         if (clockText.text != time) clockText.text = time
         // Digitale ou analogique selon le réglage, bascule immédiate
         // au retour des réglages sans reconstruire l'accueil.
-        val analog = prefs.clockAnalog
-        clockText.visibility = if (analog) View.GONE else View.VISIBLE
+        val analog = prefs.clockStyle == 1
+        val lcd = prefs.clockStyle == 2 ||
+            (prefs.clockStyle == 0 &&
+                SymbianUi.style == SymbianUi.Style.NERV)
+        clockText.visibility =
+            if (analog || lcd) View.GONE else View.VISIBLE
+        segmentedClock.visibility = if (lcd) View.VISIBLE else View.GONE
+        if (lcd) {
+            segmentedClock.digitColor = when {
+                SymbianUi.style == SymbianUi.Style.NERV &&
+                    SymbianUi.nightMode -> SymbianUi.NERV_ORANGE_DIM
+                SymbianUi.style == SymbianUi.Style.NERV ->
+                    SymbianUi.NERV_ORANGE
+                else -> SymbianUi.HOME_TEXT
+            }
+            segmentedClock.setTime(
+                (if (prefs.clock24) clockFormat24Sec else clockFormat12Sec)
+                    .format(now)
+            )
+        }
         analogClock.visibility = if (analog) View.VISIBLE else View.GONE
         if (analog) {
             val cal = java.util.Calendar.getInstance()
@@ -1682,25 +1905,37 @@ class HomeActivity : S60Activity() {
                 SymbianUi.Style.WIN95 -> {
                     view.background = SymbianUi.toggleDrawable(selected, on)
                     toggleLabels[i].setTextColor(
-                        if (selected) Color.WHITE else Color.BLACK
+                        when {
+                            SymbianUi.nightMode && selected ->
+                                SymbianUi.SELECTED_TEXT
+                            SymbianUi.nightMode -> SymbianUi.TEXT
+                            selected -> Color.WHITE
+                            else -> Color.BLACK
+                        }
                     )
                 }
-                SymbianUi.Style.FLAT, SymbianUi.Style.NATIVE, SymbianUi.Style.CYBER -> {
+                SymbianUi.Style.FLAT, SymbianUi.Style.NATIVE, SymbianUi.Style.CYBER, SymbianUi.Style.NERV, SymbianUi.Style.NOKIA -> {
                     view.background = SymbianUi.toggleDrawable(selected, on)
                     toggleLabels[i].setTextColor(
                         when {
                             selected &&
                                 (SymbianUi.style == SymbianUi.Style.NATIVE ||
-                                    SymbianUi.style == SymbianUi.Style.CYBER) ->
+                                    SymbianUi.style == SymbianUi.Style.CYBER ||
+                                    SymbianUi.style == SymbianUi.Style.NOKIA ||
+                                    SymbianUi.style == SymbianUi.Style.NERV) ->
                                 0xFF111111.toInt()
+                            selected && SymbianUi.nightMode ->
+                                SymbianUi.SELECTED_TEXT
                             selected -> SymbianUi.BLUE_DARK
                             // État ON sur fond HIGHLIGHT clair (jaune) :
                             // même texte adapté que la sélection.
                             on && SymbianUi.style == SymbianUi.Style.CYBER ->
-                                0xFF9BE8F2.toInt()
+                                SymbianUi.CYBER_CYAN
+                            on && SymbianUi.style == SymbianUi.Style.NERV ->
+                                SymbianUi.NERV_GREEN
                             on && SymbianUi.style == SymbianUi.Style.FLAT ->
                                 SymbianUi.SELECTED_TEXT
-                            else -> Color.WHITE
+                            else -> SymbianUi.TEXT
                         }
                     )
                 }
@@ -1713,6 +1948,11 @@ class HomeActivity : S60Activity() {
             musicPanel.tag = musicSig
             SymbianUi.applyPanel(musicPanel, zone == Zone.MUSIC)
         }
+        val calendarSig = if (zone == Zone.CALENDAR) 1 else 0
+        if (calendarRow.tag != calendarSig) {
+            calendarRow.tag = calendarSig
+            SymbianUi.applyPanel(calendarRow, zone == Zone.CALENDAR)
+        }
         val notifSig = if (zone == Zone.NOTIFICATIONS) 1 else 0
         if (notifButton.tag != notifSig) {
             notifButton.tag = notifSig
@@ -1721,6 +1961,7 @@ class HomeActivity : S60Activity() {
         val hint = when (zone) {
             Zone.NOTIFICATIONS -> L.s(R.string.s_ok_notifications)
             Zone.FAVORITES -> L.s(R.string.s_ok_ouvrir)
+            Zone.CALENDAR -> L.s(R.string.s_ok_calendar)
             Zone.TOGGLES -> L.s(R.string.s_ok_activer)
             Zone.MUSIC -> L.s(R.string.s_ok_lecture_pause)
         }
@@ -1785,6 +2026,10 @@ class HomeActivity : S60Activity() {
                 return
             }
         }
+        if (::calendarRow.isInitialized && hit(calendarRow)) {
+            if (zone != Zone.CALENDAR) { zone = Zone.CALENDAR; updateFocusUi() }
+            return
+        }
         if (::musicPanel.isInitialized && hit(musicPanel)) {
             if (zone != Zone.MUSIC) { zone = Zone.MUSIC; updateFocusUi() }
             return
@@ -1825,6 +2070,9 @@ class HomeActivity : S60Activity() {
                         music.previous()
                         handler.postDelayed({ refreshMusic() }, 350L)
                     }
+                    Zone.CALENDAR -> {
+                        calendarMonthOffset--; refreshCalendar()
+                    }
                     Zone.TOGGLES -> if (toggleIndex > 0) {
                         toggleIndex--; updateFocusUi()
                     }
@@ -1840,6 +2088,9 @@ class HomeActivity : S60Activity() {
                     Zone.MUSIC -> {
                         music.next()
                         handler.postDelayed({ refreshMusic() }, 350L)
+                    }
+                    Zone.CALENDAR -> {
+                        calendarMonthOffset++; refreshCalendar()
                     }
                     Zone.TOGGLES -> if (toggleIndex < toggleViews.size - 1) {
                         toggleIndex++; updateFocusUi()
@@ -1872,6 +2123,7 @@ class HomeActivity : S60Activity() {
                 when (zone) {
                     Zone.NOTIFICATIONS ->
                         startActivity(Intent(this, NotificationsActivity::class.java))
+                    Zone.CALENDAR -> onCalendarActivate()
                     Zone.TOGGLES -> activateToggle(toggleIndex)
                     Zone.MUSIC -> onMusicActivate()
                     Zone.FAVORITES -> favorites.getOrNull(favIndex)?.let { repo.launch(it) }

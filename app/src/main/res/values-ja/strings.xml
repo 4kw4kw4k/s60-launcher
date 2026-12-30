@@ -307,6 +307,7 @@
     <string name="s_technologies_et_attributions">"技術と帰属表示"</string>
     <string name="s_telephone">"電話"</string>
     <string name="s_theme">"テーマ"</string>
+    <string name="s_theme_classic_nokia">"クラシック Nokia"</string>
     <string name="s_torche">"ライト"</string>
     <string name="s_torche_indisponible">"ライト利用不可"</string>
     <string name="s_touche_droite">"右キー"</string>
@@ -351,4 +352,26 @@
     <string name="mascot_cat">"猫"</string>
     <string name="mascot_dog">"犬"</string>
     <string name="mascot_none">"なし"</string>
+    <string name="s_tres_grande">"とても大きい"</string>
+    <string name="diag_phone_title">"端末診断"</string>
+    <string name="diag_phone_hint">"1 共有 · 2 コピー · 3 キー診断 · 上下でスクロール"</string>
+    <string name="diag_share">"共有"</string>
+    <string name="diag_copy">"コピー"</string>
+    <string name="diag_copied">"コピーしました"</string>
+    <string name="diag_section_device">"端末"</string>
+    <string name="diag_section_screen">"画面"</string>
+    <string name="diag_section_memory">"メモリ"</string>
+    <string name="diag_section_launcher">"ランチャー"</string>
+    <string name="daynight_title">"昼夜モード"</string>
+    <string name="daynight_auto">"自動"</string>
+    <string name="daynight_day">"昼"</string>
+    <string name="daynight_night">"夜"</string>
+    <string name="daynight_night_start">"夜の開始"</string>
+    <string name="daynight_day_start">"昼の開始"</string>
+    <string name="calendar_title">"ホームカレンダー"</string>
+    <string name="calendar_off">"オフ"</string>
+    <string name="calendar_replace_shortcuts">"ショートカットの代わり"</string>
+    <string name="calendar_replace_gauges">"リソースの代わり"</string>
+    <string name="s_ok_calendar">"&lt; OK：今日 >"</string>
+    <string name="clock_lcd">"セグメントLCD"</string>
 </resources>

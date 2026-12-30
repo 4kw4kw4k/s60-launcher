@@ -207,6 +207,14 @@
             android:finishOnTaskLaunch="true"
             android:launchMode="singleTop" />
 
+        <activity
+            android:name=".ui.DiagnosticActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:finishOnTaskLaunch="true"
+            android:launchMode="singleTop" />
+
         <service
             android:name=".music.MediaNotificationListener"
             android:exported="true"

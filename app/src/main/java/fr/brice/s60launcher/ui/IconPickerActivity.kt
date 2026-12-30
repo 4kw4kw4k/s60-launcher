@@ -64,6 +64,10 @@ class IconPickerActivity : S60Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (dayNightChanged()) {
+            recreate()
+            return
+        }
         SymbianUi.applyBrightness(this, prefs)
         if (::grid.isInitialized) grid.post { grid.requestFocus() }
     }
