@@ -251,7 +251,7 @@ class DiagnosticActivity : S60Activity() {
         } else {
             "-"
         }
-        val textFactor = Prefs.TEXT_SCALE_FACTORS[prefs.textSize]
+        val textFactor = prefs.textScaleFactor()
 
         return buildString {
             append("S60 Launcher ").append(version).append('\n')
@@ -282,6 +282,13 @@ class DiagnosticActivity : S60Activity() {
                 .append('\n')
             append("Text size setting: ").append(prefs.textSize)
                 .append(" (x").append(fmt(textFactor)).append(")\n")
+            append("Text manual percent: ")
+                .append(prefs.textSizeManualPercent).append(" %")
+                .append(if (prefs.textSize == Prefs.TEXT_SIZE_MANUAL) " (active)" else "")
+                .append('\n')
+            append("Text auto compensation: x")
+                .append(fmt(UiDensity.autoTextCompensation(applicationContext)))
+                .append('\n')
             append("fontScale effective: ")
                 .append(fmt(resources.configuration.fontScale)).append('\n')
             append('[').append(L.s(R.string.diag_section_memory)).append("]\n")

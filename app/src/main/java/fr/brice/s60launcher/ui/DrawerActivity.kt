@@ -879,6 +879,15 @@ class DrawerActivity : S60Activity() {
             )
             view.layoutParams = AbsListView.LayoutParams(-1, cellHeight)
             SymbianUi.highlightRow(view, position == selectedPos)
+            // Garde-fou première cellule : couleur posée directement
+            // sur le libellé, hors cache de surbrillance. Sélection
+            // claire = noir forcé, jamais blanc sur jaune/crème.
+            holder.label.setShadowLayer(0f, 0f, 0f, 0)
+            holder.label.setTextColor(
+                if (position == selectedPos) SymbianUi.selectedTextForced()
+                else SymbianUi.TEXT
+            )
+            holder.label.invalidate()
             return view
         }
     }

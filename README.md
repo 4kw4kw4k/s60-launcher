@@ -19,7 +19,7 @@ on a KYOCERA KYY31 (Android 10). Thanks!
   <img src="docs/screenshots/about.jpg" alt="About" width="240">
 </p>
 
-Current version: **1.7.51** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
+Current version: **1.7.52** · Android 5.0+ (`minSdk 21`, `targetSdk 34`) ·
 no native code, one universal APK · package `fr.brice.s60launcher`
 
 ## Features
@@ -89,13 +89,18 @@ no native code, one universal APK · package `fr.brice.s60launcher`
   wanders around the home screen (Settings > Mascot). It never walks
   over the music panel or the clock, and it can be turned off.
 - **Text size and phone diagnostic.** Settings > Text size: Small,
-  Normal (default), Large or Extra large, applied everywhere, for
-  phones where the same layout reads smaller. Settings > Phone
+  Normal (default), Large, Extra large or Manual (80–160%), applied
+  everywhere, for phones where the same layout reads smaller. Settings > Phone
   diagnostic shows model, Android/API, ABI, resolution, system and
   effective density, font scale, RAM and storage, read-only, with
   share and copy for tester reports. The layout itself does not
   depend on the system DPI override: the effective density is
   recalculated from the real screen width.
+- **Settings export/import.** Settings > Export settings writes a JSON
+  file (preferences, wallpaper image and custom icons) to a location
+  you choose; Settings > Import settings restores it after a
+  confirmation. It is a plain backup, and the migration path if the
+  signing key ever changes.
 - **Light on resources.** Designed for 1 GB of RAM: no WebView, no
   AndroidX, no third-party libraries, no permanent service, no wake locks.
 
@@ -109,7 +114,18 @@ no native code, one universal APK · package `fr.brice.s60launcher`
 3. For music and badges, open the music panel on the home screen and
    press OK to grant notification access.
 
-Installing over a previous version keeps all settings.
+Installing over a previous version signed with the same key keeps all
+settings.
+
+### Signing key
+
+The public 1.7.52 APK is signed with the project's usual test key, so
+it installs over previous test builds and keeps all settings. That key
+is a debug key: it does not prove the APK really comes from the author.
+Download it only from this repository's releases and check the SHA-256
+published there. A future build signed with a personal release key
+would require one uninstall/reinstall, using Settings export/import to
+keep your setup.
 
 ## Build
 
@@ -142,9 +158,9 @@ Without Gradle, with JDK 17 + Android SDK 34 + kotlinc:
   strength. It needs the `READ_PHONE_STATE` permission; Settings >
   Network type asks for it, and Settings > About shows the full network
   diagnostic.
-- Test builds are signed with a debug key. A future properly signed
-  release will require a reinstall, so settings may not carry over that
-  one time.
+- The public 1.7.52 APK uses the project's usual debug signing key,
+  as described under Install. Verify its SHA-256 against the release
+  page before installing.
 - Without root, Android reserves hotspot switching to system apps: the
   hotspot button opens the right settings screen instead of toggling
   directly.

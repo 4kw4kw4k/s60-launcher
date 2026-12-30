@@ -2280,6 +2280,21 @@ object SymbianUi {
      * [unselectedColor] : couleur hors sélection, TEXT par défaut ;
      * les favoris de l'accueil passent HOME_TEXT (adaptée au fond).
      */
+    /**
+     * Texte de sélection forcé depuis la luminance réelle des
+     * couleurs de sélection, hors cache et hors palette stockée :
+     * sélection claire (jaune Cyberpunk, crème Aero, orange
+     * NERV) = texte noir, sélection sombre = texte blanc.
+     * Photo SH-02K du 30 décembre : le nom de la première
+     * application restait invisible sur le jaune malgré le
+     * calcul de palette ; ce garde-fou tranche à chaque appel.
+     */
+    fun selectedTextForced(): Int {
+        val worstBlack = selectionColors.minOf { contrastRatio(it, Color.BLACK) }
+        val worstWhite = selectionColors.minOf { contrastRatio(it, Color.WHITE) }
+        return if (worstBlack >= worstWhite) Color.BLACK else Color.WHITE
+    }
+
     fun highlightRow(
         view: android.view.View,
         selected: Boolean,
@@ -2312,10 +2327,15 @@ object SymbianUi {
         fun apply(v: android.view.View) {
             if (v is TextView && v.tag != "notification-badge" && v.tag != "theme-keep") {
                 val dim = v.tag == "dim-text"
+                if (selected) v.setShadowLayer(0f, 0f, 0f, 0)
                 v.setTextColor(
                     when {
-                        selected && dim -> SELECTED_TEXT_DIM
-                        selected -> SELECTED_TEXT
+                        selected && dim ->
+                            if (contrastRatio(
+                                    selectionColors[0], SELECTED_TEXT_DIM
+                                ) >= 4.5
+                            ) SELECTED_TEXT_DIM else selectedTextForced()
+                        selected -> selectedTextForced()
                         dim && unselectedColor == HOME_TEXT -> HOME_TEXT_DIM
                         dim -> TEXT_DIM
                         else -> unselectedColor

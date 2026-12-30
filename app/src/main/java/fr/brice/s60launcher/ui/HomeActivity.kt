@@ -407,7 +407,7 @@ class HomeActivity : S60Activity() {
         segmentedClock = SegmentedClockView(this).apply {
             layoutParams = LinearLayout.LayoutParams(-2, -2)
             scaleFactor =
-                Prefs.TEXT_SCALE_FACTORS[prefs.textSize.coerceIn(0, 3)]
+                prefs.textScaleFactor()
             visibility = View.GONE
         }
         dateText = SymbianUi.text(this, "", 13f, SymbianUi.HOME_TEXT_DIM)
@@ -722,6 +722,7 @@ centerHintText = SymbianUi.barLabel(SymbianUi.text(this, "OK", 11f, SymbianUi.TE
         // app non favorite) recréait les 5 vues et relisait les icônes.
         val signature = buildString {
             append(prefs.iconSize).append('/').append(prefs.textSize)
+                .append('/').append(prefs.textSizeManualPercent)
                 .append('/').append(SymbianUi.style)
                 .append('/').append(SymbianUi.nightMode).append('/')
                 .append(prefs.iconPack).append('/').append(SymbianUi.HOME_TEXT)

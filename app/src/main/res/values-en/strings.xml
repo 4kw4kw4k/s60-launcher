@@ -374,4 +374,18 @@
     <string name="calendar_replace_gauges">"Instead of gauges"</string>
     <string name="s_ok_calendar">"&lt; OK: today >"</string>
     <string name="clock_lcd">"Segmented LCD"</string>
+    <string name="text_size_manual">"Manual"</string>
+    <string name="text_size_manual_hint">"Left/right: adjust in 5% steps"</string>
+    <string name="text_size_manual_preview">"Preview: Calendar · Alarm · Settings"</string>
+    <string name="backup_export_title">"Export settings"</string>
+    <string name="backup_import_title">"Import settings"</string>
+    <string name="backup_value">"JSON file"</string>
+    <string name="backup_export_done">"Settings exported"</string>
+    <string name="backup_export_failed">"Export failed: %1$s"</string>
+    <string name="backup_import_confirm_title">"Replace settings?"</string>
+    <string name="backup_import_confirm_message">"%1$d settings and %2$d files will be imported. Current settings will be replaced."</string>
+    <string name="backup_import_replace">"Replace"</string>
+    <string name="backup_import_done">"Settings imported"</string>
+    <string name="backup_import_failed">"Import failed: %1$s"</string>
+    <string name="backup_picker_unavailable">"File picker not found"</string>
 </resources>

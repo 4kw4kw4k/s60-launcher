@@ -374,4 +374,18 @@
     <string name="calendar_replace_gauges">"À la place des ressources"</string>
     <string name="s_ok_calendar">"&lt; OK : aujourd'hui >"</string>
     <string name="clock_lcd">"LCD sectionnel"</string>
+    <string name="text_size_manual">"Manuelle"</string>
+    <string name="text_size_manual_hint">"Gauche/droite : régler par pas de 5 %"</string>
+    <string name="text_size_manual_preview">"Aperçu : Agenda · Alarme · Réglages"</string>
+    <string name="backup_export_title">"Exporter les réglages"</string>
+    <string name="backup_import_title">"Importer les réglages"</string>
+    <string name="backup_value">"Fichier JSON"</string>
+    <string name="backup_export_done">"Réglages exportés"</string>
+    <string name="backup_export_failed">"Export impossible : %1$s"</string>
+    <string name="backup_import_confirm_title">"Remplacer les réglages ?"</string>
+    <string name="backup_import_confirm_message">"%1$d réglages et %2$d fichiers seront importés. Les réglages actuels seront remplacés."</string>
+    <string name="backup_import_replace">"Remplacer"</string>
+    <string name="backup_import_done">"Réglages importés"</string>
+    <string name="backup_import_failed">"Import impossible : %1$s"</string>
+    <string name="backup_picker_unavailable">"Sélecteur de fichier introuvable"</string>
 </resources>

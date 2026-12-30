@@ -374,4 +374,18 @@
     <string name="calendar_replace_gauges">"リソースの代わり"</string>
     <string name="s_ok_calendar">"&lt; OK：今日 >"</string>
     <string name="clock_lcd">"セグメントLCD"</string>
+    <string name="text_size_manual">"手動"</string>
+    <string name="text_size_manual_hint">"左右：5%ずつ調整"</string>
+    <string name="text_size_manual_preview">"プレビュー：予定 · アラーム · 設定"</string>
+    <string name="backup_export_title">"設定を書き出す"</string>
+    <string name="backup_import_title">"設定を読み込む"</string>
+    <string name="backup_value">"JSONファイル"</string>
+    <string name="backup_export_done">"設定を書き出しました"</string>
+    <string name="backup_export_failed">"書き出しに失敗しました：%1$s"</string>
+    <string name="backup_import_confirm_title">"設定を置き換えますか？"</string>
+    <string name="backup_import_confirm_message">"設定%1$d件とファイル%2$d件を読み込みます。現在の設定は置き換えられます。"</string>
+    <string name="backup_import_replace">"置き換える"</string>
+    <string name="backup_import_done">"設定を読み込みました"</string>
+    <string name="backup_import_failed">"読み込みに失敗しました：%1$s"</string>
+    <string name="backup_picker_unavailable">"ファイル選択が見つかりません"</string>
 </resources>

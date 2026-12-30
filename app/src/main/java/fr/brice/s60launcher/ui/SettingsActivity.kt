@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import fr.brice.s60launcher.L
@@ -23,6 +24,7 @@ import fr.brice.s60launcher.apps.AppRepository
 import fr.brice.s60launcher.apps.IconPackManager
 import fr.brice.s60launcher.music.MusicController
 import fr.brice.s60launcher.prefs.Prefs
+import fr.brice.s60launcher.prefs.SettingsBackup
 
 /** Réglages du launcher, entièrement navigables aux flèches et à la touche OK. */
 class SettingsActivity : S60Activity() {
@@ -286,6 +288,12 @@ class SettingsActivity : S60Activity() {
                 leavingForInternalScreen = true
                 startActivity(Intent(this, DiagnosticActivity::class.java))
             },
+            Item(L.s(R.string.backup_export_title), L.s(R.string.backup_value)) {
+                launchSettingsExport()
+            },
+            Item(L.s(R.string.backup_import_title), L.s(R.string.backup_value)) {
+                launchSettingsImport()
+            },
             Item(L.s(R.string.s_a_propos), "S60 Launcher " + appVersion()) { showAbout() },
             Item(L.s(R.string.s_licences_open_source), "MIT") { showLicenses() }
         )
@@ -430,7 +438,7 @@ class SettingsActivity : S60Activity() {
             // Arrondi à ~1 km dès le stockage : la météo n'a pas
             // besoin de la position exacte.
             prefs.weatherLatitude =
-                kotlin.math.round(location.latitude * 100) / 100.0
+                Math.round(location.latitude * 100) / 100.0
             prefs.weatherLongitude =
                 kotlin.math.round(location.longitude * 100) / 100.0
             prefs.weatherUpdatedAt = 0L
@@ -508,6 +516,9 @@ class SettingsActivity : S60Activity() {
         0 -> L.s(R.string.s_petite)
         2 -> L.s(R.string.s_grande)
         3 -> L.s(R.string.s_tres_grande)
+        Prefs.TEXT_SIZE_MANUAL ->
+            L.s(R.string.text_size_manual) + " " +
+                prefs.textSizeManualPercent + " %"
         else -> L.s(R.string.s_normale)
     }
 
@@ -521,17 +532,149 @@ class SettingsActivity : S60Activity() {
     private fun chooseTextSize() {
         val labels = arrayOf(
             L.s(R.string.s_petite), L.s(R.string.s_normale),
-            L.s(R.string.s_grande), L.s(R.string.s_tres_grande)
+            L.s(R.string.s_grande), L.s(R.string.s_tres_grande),
+            L.s(R.string.text_size_manual) + " " +
+                prefs.textSizeManualPercent + " %"
         )
         SymbianUi.alert(this)
             .setTitle(L.s(R.string.s_taille_des_textes))
             .setSingleChoiceItems(labels, prefs.textSize) { dialog, which ->
-                prefs.textSize = which
                 dialog.dismiss()
+                if (which == Prefs.TEXT_SIZE_MANUAL) {
+                    chooseManualTextSize()
+                } else {
+                    prefs.textSize = which
+                    intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
+                    recreate()
+                }
+            }
+            .show()
+    }
+
+    /**
+     * Taille manuelle 80 a 160 %, pas de 5 %, fleches gauche et
+     * droite sur le curseur, apercu immediat. Depuis un niveau
+     * preset, le pourcentage de depart reprend le rendu actuel
+     * (preset x compensation auto) pour ne pas sauter ; en
+     * manuel, la compensation auto ne s'applique plus, le
+     * pourcentage choisi est exact. Annuler ne change rien.
+     */
+    private fun chooseManualTextSize() {
+        val startPercent = if (prefs.textSize == Prefs.TEXT_SIZE_MANUAL) {
+            prefs.textSizeManualPercent
+        } else {
+            Prefs.normalizeManualPercent(
+                Math.round(
+                    prefs.textScaleFactor() *
+                        UiDensity.autoTextCompensation(this) * 100f
+                )
+            )
+        }
+        // Facteur deja applique a cet ecran : l'apercu divise par
+        // lui pour montrer la taille reelle du pourcentage vise.
+        val appliedFactor = (prefs.textScaleFactor() *
+            UiDensity.autoTextCompensation(this)).coerceAtLeast(0.5f)
+        var percent = startPercent
+
+        val percentView = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 24f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            includeFontPadding = true
+        }
+        val previewView = TextView(this).apply {
+            gravity = Gravity.CENTER
+            text = L.s(R.string.text_size_manual_preview)
+            includeFontPadding = true
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        }
+        val hintView = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 13f
+            text = L.s(R.string.text_size_manual_hint)
+            includeFontPadding = true
+        }
+        val seek = SeekBar(this).apply {
+            max = (Prefs.TEXT_MANUAL_MAX - Prefs.TEXT_MANUAL_MIN) /
+                Prefs.TEXT_MANUAL_STEP
+            progress = (startPercent - Prefs.TEXT_MANUAL_MIN) /
+                Prefs.TEXT_MANUAL_STEP
+            isFocusable = true
+            isFocusableInTouchMode = true
+        }
+        fun refresh() {
+            percentView.text = percent.toString() + " %"
+            previewView.textSize = 16f * (percent / 100f) / appliedFactor
+        }
+        seek.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(
+                    bar: SeekBar?, progress: Int, fromUser: Boolean
+                ) {
+                    percent = Prefs.TEXT_MANUAL_MIN +
+                        progress * Prefs.TEXT_MANUAL_STEP
+                    refresh()
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            }
+        )
+        refresh()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(6))
+            addView(percentView)
+            addView(previewView)
+            addView(seek)
+            addView(hintView)
+        }
+        val dialog = SymbianUi.alert(this)
+            .setTitle(L.s(R.string.s_taille_des_textes) + " · " +
+                L.s(R.string.text_size_manual))
+            .setView(content)
+            .setPositiveButton("OK") { _, _ ->
+                prefs.textSizeManualPercent = percent
+                prefs.textSize = Prefs.TEXT_SIZE_MANUAL
                 intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
                 recreate()
             }
+            .setNegativeButton(L.s(R.string.s_annuler), null)
             .show()
+        // Curseur selectionne d'emblee : gauche/droite regle,
+        // bas descend vers OK/Annuler, aucun tactile requis.
+        seek.requestFocus()
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) {
+                false
+            } else when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    // Curseur selectionne seulement : sur OK/Annuler,
+                    // gauche/droite doit changer de bouton.
+                    if (!seek.hasFocus()) false else {
+                        seek.progress = (seek.progress - 1).coerceAtLeast(0)
+                        true
+                    }
+                }
+                KeyEvent.KEYCODE_MINUS,
+                KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                    seek.progress = (seek.progress - 1).coerceAtLeast(0)
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (!seek.hasFocus()) false else {
+                        seek.progress = (seek.progress + 1).coerceAtMost(seek.max)
+                        true
+                    }
+                }
+                KeyEvent.KEYCODE_PLUS,
+                KeyEvent.KEYCODE_EQUALS,
+                KeyEvent.KEYCODE_NUMPAD_ADD -> {
+                    seek.progress = (seek.progress + 1).coerceAtMost(seek.max)
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun themeLabel(): String = when (prefs.themeStyle) {
@@ -996,6 +1139,157 @@ class SettingsActivity : S60Activity() {
         )
     }
 
+    /**
+     * Export des réglages vers un fichier JSON choisi par
+     * l'utilisateur. Indispensable avant le passage de la clé de
+     * test à la clé publique, qui impose une réinstallation.
+     */
+    private fun launchSettingsExport() {
+        leavingForInternalScreen = true
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, SettingsBackup.FILE_NAME)
+            addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+        }
+        try {
+            startActivityForResult(intent, REQUEST_EXPORT_SETTINGS)
+        } catch (_: Exception) {
+            leavingForInternalScreen = false
+            Toast.makeText(
+                this, L.s(R.string.backup_picker_unavailable),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun launchSettingsImport() {
+        leavingForInternalScreen = true
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json", "text/plain", "application/octet-stream")
+            )
+            addFlags(
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION or
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        try {
+            startActivityForResult(intent, REQUEST_IMPORT_SETTINGS)
+        } catch (_: Exception) {
+            leavingForInternalScreen = false
+            Toast.makeText(
+                this, L.s(R.string.backup_picker_unavailable),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun exportSettingsTo(uri: Uri) {
+        Thread {
+            val error = try {
+                val output = contentResolver.openOutputStream(uri, "wt")
+                    ?: throw java.io.IOException("cannot open file")
+                output.use { SettingsBackup.export(this, it) }
+                null
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(
+                    this,
+                    if (error == null) {
+                        L.s(R.string.backup_export_done)
+                    } else {
+                        L.s(R.string.backup_export_failed, error)
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.start()
+    }
+
+    private fun readSettingsFrom(uri: Uri) {
+        Thread {
+            val result = try {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw java.io.IOException("cannot open file")
+                Result.success(input.use { SettingsBackup.read(it) })
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.fold(
+                    onSuccess = { backup -> confirmSettingsImport(backup) },
+                    onFailure = { e ->
+                        Toast.makeText(
+                            this,
+                            L.s(
+                                R.string.backup_import_failed,
+                                e.message ?: e.javaClass.simpleName
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                )
+            }
+        }.start()
+    }
+
+    private fun confirmSettingsImport(backup: SettingsBackup.Backup) {
+        val dialog = SymbianUi.alert(this)
+            .setTitle(L.s(R.string.backup_import_confirm_title))
+            .setMessage(
+                L.s(
+                    R.string.backup_import_confirm_message,
+                    backup.preferenceCount, backup.fileCount
+                )
+            )
+            .setPositiveButton(L.s(R.string.backup_import_replace)) { _, _ ->
+                applySettingsImport(backup)
+            }
+            .setNegativeButton(L.s(R.string.s_annuler), null)
+            .show()
+        // Remplacement destructif : Annuler focalisé d'emblée,
+        // jamais le bouton de confirmation sur une touche réflexe.
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.requestFocus()
+    }
+
+    private fun applySettingsImport(backup: SettingsBackup.Backup) {
+        Thread {
+            val error = try {
+                SettingsBackup.apply(this, backup)
+                null
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (error != null) {
+                    Toast.makeText(
+                        this,
+                        L.s(R.string.backup_import_failed, error),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@runOnUiThread
+                }
+                SymbianUi.invalidateWallpaperCache()
+                SymbianUi.refreshTheme(this, prefs)
+                Toast.makeText(
+                    this, L.s(R.string.backup_import_done),
+                    Toast.LENGTH_LONG
+                ).show()
+                intent.putExtra(EXTRA_SELECTED_POS, selectedPos)
+                recreate()
+            }
+        }.start()
+    }
+
     private fun showAbout() {
         SymbianUi.alert(this)
             .setTitle("S60 Launcher " + appVersion())
@@ -1139,6 +1433,20 @@ class SettingsActivity : S60Activity() {
     @Deprecated("startActivityForResult reste le plus simple sans AndroidX")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_EXPORT_SETTINGS) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                exportSettingsTo(uri)
+            }
+            return
+        }
+        if (requestCode == REQUEST_IMPORT_SETTINGS) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                readSettingsFrom(uri)
+            }
+            return
+        }
         if (requestCode == REQUEST_WALLPAPER) {
             // Certaines galeries Keitai renvoient l'URI avec un code
             // différent de RESULT_OK : si une image est bien présente,
@@ -1275,6 +1583,8 @@ class SettingsActivity : S60Activity() {
         private const val REQUEST_LOCATION = 44
         private const val MAX_WALLPAPER_BYTES = 32L * 1024 * 1024
         private const val REQUEST_HOME_ROLE = 43
+        private const val REQUEST_EXPORT_SETTINGS = 46
+        private const val REQUEST_IMPORT_SETTINGS = 47
         private const val EXTRA_SELECTED_POS = "selectedPos"
     }
 }

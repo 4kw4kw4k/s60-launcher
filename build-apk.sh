@@ -15,7 +15,12 @@ BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
 ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 APP="app/src/main"
 BUILD="build/manual"
-OUT="${1:-$HOME/workspace/goals/launcher-android-r-tro-symbian-s60/files/S60-Launcher-1.7.51.apk}"
+VERSION_CODE="${VERSION_CODE:-89}"
+VERSION_NAME="${VERSION_NAME:-1.7.52}"
+# SIGNING=debug (build de transition, même clé que les tests) ou
+# SIGNING=unsigned (APK public aligné, à signer avec la clé personnelle).
+SIGNING="${SIGNING:-debug}"
+OUT="${1:-$HOME/workspace/goals/launcher-android-r-tro-symbian-s60/files/S60-Launcher-$VERSION_NAME.apk}"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$(dirname "$OUT")"
@@ -29,8 +34,8 @@ echo "== Ressources (aapt2) =="
   --java "$BUILD/gen" \
   --min-sdk-version 21 \
   --target-sdk-version 34 \
-  --version-code 88 \
-  --version-name 1.7.51 \
+  --version-code "$VERSION_CODE" \
+  --version-name "$VERSION_NAME" \
   -A "$APP/assets" \
   "$BUILD/res.zip"
 
@@ -61,24 +66,35 @@ with zipfile.ZipFile(apk, "a", zipfile.ZIP_DEFLATED) as z:
     z.write(dex, "classes.dex")
 PY
 
-echo "== Alignement et signature =="
+echo "== Alignement et signature ($SIGNING) =="
 "$BUILD_TOOLS/zipalign" -f 4 "$BUILD/with-dex.apk" "$BUILD/aligned.apk"
-KEYSTORE="${KEYSTORE:-$HOME/workspace/tools/s60-debug.keystore}"
-if [ ! -f "$KEYSTORE" ]; then
-  mkdir -p "$(dirname "$KEYSTORE")"
-  "$JAVA_HOME/bin/keytool" -genkeypair -v \
-    -keystore "$KEYSTORE" \
-    -storepass android -keypass android \
-    -alias androiddebugkey \
-    -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=S60 Launcher Debug,O=Brice,C=FR" >/dev/null
-fi
-"$BUILD_TOOLS/apksigner" sign \
-  --ks "$KEYSTORE" \
-  --ks-pass pass:android --key-pass pass:android \
-  --out "$OUT" "$BUILD/aligned.apk"
-
-rm -f "$OUT.idsig"
-"$BUILD_TOOLS/apksigner" verify --verbose "$OUT"
+case "$SIGNING" in
+  unsigned)
+    cp "$BUILD/aligned.apk" "$OUT"
+    echo "APK public NON SIGNÉ : signer avec la clé personnelle avant publication."
+    ;;
+  debug)
+    KEYSTORE="${KEYSTORE:-$HOME/workspace/tools/s60-debug.keystore}"
+    if [ ! -f "$KEYSTORE" ]; then
+      mkdir -p "$(dirname "$KEYSTORE")"
+      "$JAVA_HOME/bin/keytool" -genkeypair -v \
+        -keystore "$KEYSTORE" \
+        -storepass android -keypass android \
+        -alias androiddebugkey \
+        -keyalg RSA -keysize 2048 -validity 10000 \
+        -dname "CN=S60 Launcher Debug,O=Brice,C=FR" >/dev/null
+    fi
+    "$BUILD_TOOLS/apksigner" sign \
+      --ks "$KEYSTORE" \
+      --ks-pass pass:android --key-pass pass:android \
+      --out "$OUT" "$BUILD/aligned.apk"
+    rm -f "$OUT.idsig"
+    "$BUILD_TOOLS/apksigner" verify --verbose "$OUT"
+    ;;
+  *)
+    echo "SIGNING inconnu : $SIGNING (debug ou unsigned)" >&2
+    exit 2
+    ;;
+esac
 "$BUILD_TOOLS/aapt2" dump badging "$OUT"
 echo "APK prêt : $OUT"

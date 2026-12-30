@@ -224,8 +224,24 @@ class Prefs(context: Context) {
      * système. Le réglage compense sans toucher à la mise en page.
      */
     var textSize: Int
-        get() = sp.getInt("textSize", 1).coerceIn(0, 3)
-        set(v) = sp.edit().putInt("textSize", v.coerceIn(0, 3)).apply()
+        get() = sp.getInt("textSize", 1).coerceIn(0, TEXT_SIZE_MANUAL)
+        set(v) = sp.edit().putInt("textSize", v.coerceIn(0, TEXT_SIZE_MANUAL)).apply()
+
+    /**
+     * Taille manuelle des textes, en pourcentage (80 a 160 %,
+     * pas de 5 %). N'agit que si [textSize] vaut
+     * [TEXT_SIZE_MANUAL] ; tant qu'elle n'est pas choisie, le
+     * comportement historique (niveaux + compensation auto)
+     * est strictement inchange.
+     */
+    var textSizeManualPercent: Int
+        get() = normalizeManualPercent(sp.getInt("textSizeManualPercent", 100))
+        set(v) = sp.edit()
+            .putInt("textSizeManualPercent", normalizeManualPercent(v)).apply()
+
+    /** Facteur de police effectif du reglage, manuel compris. */
+    fun textScaleFactor(): Float =
+        textScaleFactor(textSize, textSizeManualPercent)
 
     /**
      * Mode jour/nuit : 0 = automatique selon l'heure (défaut),
@@ -550,8 +566,29 @@ class Prefs(context: Context) {
 
         const val MAX_TOGGLES = 5
 
-        /** Facteur de police par niveau de [textSize], borné. */
-        val TEXT_SCALE_FACTORS = floatArrayOf(0.85f, 1.0f, 1.15f, 1.30f)
+        /** Facteur de police par niveau preset de [textSize]. */
+        val TEXT_SCALE_FACTORS = floatArrayOf(0.85f, 1.0f, 1.20f, 1.45f)
+
+        /** Niveau [textSize] de la taille manuelle en pourcentage. */
+        const val TEXT_SIZE_MANUAL = 4
+        const val TEXT_MANUAL_MIN = 80
+        const val TEXT_MANUAL_MAX = 160
+        const val TEXT_MANUAL_STEP = 5
+
+        /** Pourcentage manuel borne et aligne sur le pas de 5 %. */
+        fun normalizeManualPercent(percent: Int): Int {
+            val stepped = ((percent + TEXT_MANUAL_STEP / 2) /
+                TEXT_MANUAL_STEP) * TEXT_MANUAL_STEP
+            return stepped.coerceIn(TEXT_MANUAL_MIN, TEXT_MANUAL_MAX)
+        }
+
+        /** Facteur de police pour un niveau et un pourcentage manuel. */
+        fun textScaleFactor(level: Int, manualPercent: Int): Float =
+            if (level == TEXT_SIZE_MANUAL) {
+                normalizeManualPercent(manualPercent) / 100f
+            } else {
+                TEXT_SCALE_FACTORS[level.coerceIn(0, 3)]
+            }
 
         /** Catalogue des raccourcis : identifiant -> ressource du libellé. */
         val TOGGLE_CATALOG: List<Pair<String, Int>> = listOf(
